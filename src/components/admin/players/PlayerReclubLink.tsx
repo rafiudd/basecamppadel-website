@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { Avatar } from "@/components/ui/Avatar";
+import { Modal } from "@/components/ui/Modal";
 import { reclubAvatarUrl } from "@/lib/reclub";
 import { unlinkPlayerReclub } from "@/app/admin/reclub/actions";
 import type { Player } from "@/lib/database.types";
@@ -15,6 +16,7 @@ export function PlayerReclubLink({ player }: { player: Pick<Player, "id" | "name
   const reclubId = player.reclub_user_id;
   // Reclub's avatar URL 404s for users without a photo: fall back to initials
   const [photoFailed, setPhotoFailed] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
   const label = player.reclub_name || (player.reclub_username ? `@${player.reclub_username}` : `Akun Reclub #${reclubId}`);
 
   return (
@@ -42,8 +44,16 @@ export function PlayerReclubLink({ player }: { player: Pick<Player, "id" | "name
             {photoFailed ? (
               <Avatar name={label} size={40} />
             ) : (
-              // eslint-disable-next-line @next/next/no-img-element -- Reclub's own avatar, shown as is
-              <img src={reclubAvatarUrl(reclubId)} alt="" onError={() => setPhotoFailed(true)} referrerPolicy="no-referrer" className="w-10 h-10 rounded-full object-cover bg-indigo flex-none" />
+              <button
+                type="button"
+                onClick={() => setZoomed(true)}
+                aria-label={`Perbesar foto Reclub ${label}`}
+                title="Perbesar foto"
+                className="p-0 border-none bg-transparent rounded-full flex-none cursor-zoom-in hover:ring-2 hover:ring-volt/60 focus-visible:ring-2 focus-visible:ring-volt transition-shadow"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- Reclub's own avatar, shown as is */}
+                <img src={reclubAvatarUrl(reclubId)} alt="" onError={() => setPhotoFailed(true)} referrerPolicy="no-referrer" className="w-10 h-10 rounded-full object-cover bg-indigo block" />
+              </button>
             )}
             <div className="min-w-0 text-sm">
               <div className="font-bold text-snow truncate">
@@ -74,6 +84,18 @@ export function PlayerReclubLink({ player }: { player: Pick<Player, "id" | "name
         <p className="text-sm text-snow/65 m-0 pt-2 border-t border-snow/8">
           <b>{player.name}</b> belum tertaut ke akun Reclub. Tautan dibuat otomatis saat pemain ini dipilih di &quot;Ambil dari Reclub&quot; (Buat Event atau sesi coaching).
         </p>
+      )}
+
+      {zoomed && reclubId != null && !photoFailed && (
+        <Modal title={label} onClose={() => setZoomed(false)} width={520}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- Reclub's own avatar, shown as is */}
+          <img
+            src={reclubAvatarUrl(reclubId)}
+            alt={`Foto Reclub ${label}`}
+            referrerPolicy="no-referrer"
+            className="w-full max-h-[70vh] object-contain rounded-xl bg-ink"
+          />
+        </Modal>
       )}
     </div>
   );

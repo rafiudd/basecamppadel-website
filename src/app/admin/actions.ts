@@ -165,6 +165,7 @@ export async function upsertPlayer(_: ActionState, fd: FormData): Promise<Action
     await requireAdmin();
     const supabase = await createClient();
     const id = str(fd, "id");
+    if (!str(fd, "name")) throw new Error("Nama pemain wajib diisi.");
     const rawWa = str(fd, "whatsapp");
     const whatsapp = rawWa ? normalizeWhatsapp(rawWa) : null;
     if (rawWa && !whatsapp) throw new Error("Nomor WA tidak valid. Contoh: 0812-3456-7890.");
