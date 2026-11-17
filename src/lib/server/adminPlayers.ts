@@ -16,7 +16,7 @@ export type AdminPlayersPage = {
   page: number;
   totalPages: number;
   /** What picking each chip would show: every other filter applied, its own left out. */
-  chipCounts: { all: number; M: number; F: number; noAccount: number; noPhoto: number };
+  chipCounts: { all: number; M: number; F: number; noAccount: number; noPhoto: number; incomplete: number };
 };
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -48,6 +48,9 @@ const lookupByPlayer = (from: string, as: string, then: Document[], extraMatch: 
   },
 });
 
+/** True when the field is missing, null or an empty / whitespace-only string. */
+const blank = (field: string) => ({ $eq: [{ $trim: { input: { $ifNull: [{ $toString: field }, ""] } } }, ""] });
+
 const countOf = (field: string) => ({ $ifNull: [{ $arrayElemAt: [`$${field}.n`, 0] }, 0] });
 
 /**
@@ -71,6 +74,7 @@ export async function getAdminPlayersPage(query: PlayerListQuery): Promise<Admin
   const genderMatch: Document = query.gender ? { gender: query.gender } : {};
   const accountMatch: Document = query.noAccount ? { _hasAccount: false } : {};
   const photoMatch: Document = query.noPhoto ? { _hasPhoto: false } : {};
+  const incompleteMatch: Document = query.incomplete ? { _incomplete: true } : {};
   const count = [{ $count: "n" }];
 
   const run = async (page: number) => {
@@ -85,6 +89,7 @@ export async function getAdminPlayersPage(query: PlayerListQuery): Promise<Admin
           $addFields: {
             _hasAccount: { $gt: [{ $size: "$_acc" }, 0] },
             _hasPhoto: { $gt: [{ $strLenCP: { $ifNull: [{ $toString: "$photo_url" }, ""] } }, 0] },
+            _incomplete: { $or: [blank("$region"), blank("$whatsapp"), blank("$photo_url")] },
             _coaching: countOf("_coach"),
             _rapor: countOf("_rap"),
             _wl: { $subtract: [{ $ifNull: ["$wins", 0] }, { $ifNull: ["$losses", 0] }] },
@@ -97,21 +102,22 @@ export async function getAdminPlayersPage(query: PlayerListQuery): Promise<Admin
         {
           $facet: {
             rows: [
-              { $match: { ...genderMatch, ...accountMatch, ...photoMatch } },
+              { $match: { ...genderMatch, ...accountMatch, ...photoMatch, ...incompleteMatch } },
               { $sort: SORTS[query.sort] },
               { $skip: (page - 1) * PLAYERS_PAGE_SIZE },
               { $limit: PLAYERS_PAGE_SIZE },
               { $project: { _acc: 0, _coach: 0, _rap: 0 } },
             ],
-            shown: [{ $match: { ...genderMatch, ...accountMatch, ...photoMatch } }, ...count],
-            genders: [{ $match: { ...accountMatch, ...photoMatch } }, { $group: { _id: "$gender", n: { $sum: 1 } } }],
-            noAccount: [{ $match: { ...genderMatch, ...photoMatch, _hasAccount: false } }, ...count],
-            noPhoto: [{ $match: { ...genderMatch, ...accountMatch, _hasPhoto: false } }, ...count],
+            shown: [{ $match: { ...genderMatch, ...accountMatch, ...photoMatch, ...incompleteMatch } }, ...count],
+            genders: [{ $match: { ...accountMatch, ...photoMatch, ...incompleteMatch } }, { $group: { _id: "$gender", n: { $sum: 1 } } }],
+            noAccount: [{ $match: { ...genderMatch, ...photoMatch, ...incompleteMatch, _hasAccount: false } }, ...count],
+            noPhoto: [{ $match: { ...genderMatch, ...accountMatch, ...incompleteMatch, _hasPhoto: false } }, ...count],
+            incomplete: [{ $match: { ...genderMatch, ...accountMatch, ...photoMatch, _incomplete: true } }, ...count],
           },
         },
       ])
       .toArray();
-    return res as { rows: Document[]; shown: { n: number }[]; genders: { _id: string; n: number }[]; noAccount: { n: number }[]; noPhoto: { n: number }[] };
+    return res as { rows: Document[]; shown: { n: number }[]; genders: { _id: string; n: number }[]; noAccount: { n: number }[]; noPhoto: { n: number }[]; incomplete: { n: number }[] };
   };
 
   let page = query.page;
@@ -127,8 +133,8 @@ export async function getAdminPlayersPage(query: PlayerListQuery): Promise<Admin
 
   const gender = (g: string) => res.genders.find((x) => x._id === g)?.n ?? 0;
   const rows = res.rows.map((d) => {
-    const { _pid, _hasAccount, _hasPhoto, _coaching, _rapor, _wl, _matches, _nameKey, ...doc } = d;
-    void [_hasAccount, _hasPhoto, _wl, _matches, _nameKey];
+    const { _pid, _hasAccount, _hasPhoto, _incomplete, _coaching, _rapor, _wl, _matches, _nameKey, ...doc } = d;
+    void [_hasAccount, _hasPhoto, _incomplete, _wl, _matches, _nameKey];
     return { ...normalizeDoc(doc), id: String(_pid), coachingCount: Number(_coaching) || 0, raporCount: Number(_rapor) || 0 } as AdminPlayerRow;
   });
 
@@ -144,6 +150,7 @@ export async function getAdminPlayersPage(query: PlayerListQuery): Promise<Admin
       F: gender("F"),
       noAccount: res.noAccount[0]?.n ?? 0,
       noPhoto: res.noPhoto[0]?.n ?? 0,
+      incomplete: res.incomplete[0]?.n ?? 0,
     },
   };
 }

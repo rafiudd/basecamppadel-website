@@ -31,6 +31,8 @@ export type PlayerListQuery = {
   coachingCount: number | null;
   noAccount: boolean;
   noPhoto: boolean;
+  /** Missing region, WhatsApp number or photo. */
+  incomplete: boolean;
   sort: PlayerSort;
   page: number;
 };
@@ -43,11 +45,12 @@ export const DEFAULT_PLAYER_QUERY: PlayerListQuery = {
   coachingCount: null,
   noAccount: false,
   noPhoto: false,
+  incomplete: false,
   sort: "poin",
   page: 1,
 };
 
-type RawParams = Partial<Record<"q" | "level" | "gender" | "activity" | "coachingCount" | "noAccount" | "noPhoto" | "sort" | "page", string>>;
+type RawParams = Partial<Record<"q" | "level" | "gender" | "activity" | "coachingCount" | "noAccount" | "noPhoto" | "incomplete" | "sort" | "page", string>>;
 
 export function parsePlayerListQuery(params: RawParams): PlayerListQuery {
   const cc = Number(params.coachingCount);
@@ -59,6 +62,7 @@ export function parsePlayerListQuery(params: RawParams): PlayerListQuery {
     coachingCount: params.coachingCount && Number.isInteger(cc) && cc >= 0 ? cc : null,
     noAccount: params.noAccount === "1",
     noPhoto: params.noPhoto === "1",
+    incomplete: params.incomplete === "1",
     sort: PLAYER_SORTS.find((s) => s === params.sort) ?? "poin",
     page: Math.max(1, Math.floor(Number(params.page)) || 1),
   };
@@ -74,6 +78,7 @@ export function playerListHref(query: Partial<PlayerListQuery>): string {
   if (query.coachingCount != null) p.set("coachingCount", String(query.coachingCount));
   if (query.noAccount) p.set("noAccount", "1");
   if (query.noPhoto) p.set("noPhoto", "1");
+  if (query.incomplete) p.set("incomplete", "1");
   if (query.sort && query.sort !== "poin") p.set("sort", query.sort);
   if (query.page && query.page > 1) p.set("page", String(query.page));
   const qs = p.toString();

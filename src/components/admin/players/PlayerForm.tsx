@@ -25,11 +25,11 @@ export function PlayerForm({ player, accountEmail, accountCreatedAt }: { player?
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <div className="label">Nama</div>
+          <div className="label">Nama <span className="text-coral" aria-hidden="true">*</span></div>
           <input className="field" name="name" required defaultValue={player?.name} />
         </div>
         <div>
-          <div className="label">Gender</div>
+          <div className="label">Gender <span className="text-coral" aria-hidden="true">*</span></div>
           <select className="field" name="gender" defaultValue={player?.gender ?? "M"}>
             <option value="M">Men</option>
             <option value="F">Women</option>

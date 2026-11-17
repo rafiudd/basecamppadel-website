@@ -72,7 +72,7 @@ export function PlayersList({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [profilePlayer, setProfilePlayer] = useState<Player | null>(null);
   const [mergeSource, setMergeSource] = useState<Player | null>(null);
-  const { level, sort, gender, activity, coachingCount, noAccount, noPhoto } = query;
+  const { level, sort, gender, activity, coachingCount, noAccount, noPhoto, incomplete } = query;
 
   /** Any filter / sort change goes back to page 1. */
   const hrefWith = (patch: Partial<PlayerListQuery>) => playerListHref({ ...query, page: 1, ...patch });
@@ -100,6 +100,7 @@ export function PlayersList({
   const missing = [
     { label: "Belum punya akun", on: noAccount, set: (on: boolean) => go({ noAccount: on }), n: chipCounts.noAccount },
     { label: "Belum ada foto", on: noPhoto, set: (on: boolean) => go({ noPhoto: on }), n: chipCounts.noPhoto },
+    { label: "Data belum lengkap", on: incomplete, set: (on: boolean) => go({ incomplete: on }), n: chipCounts.incomplete },
   ];
   const chipClass = (on: boolean) =>
     `border-none rounded-full min-h-10 pl-3.5 pr-2 py-2 text-sm font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-2 ${on ? "bg-indigo text-snow" : "bg-snow/10 text-snow/80"}`;
@@ -118,11 +119,12 @@ export function PlayersList({
     coachingCount != null ? { label: `Total coaching ≥ ${coachingCount}`, clear: { coachingCount: null } } : null,
     noAccount ? { label: "Belum punya akun", clear: { noAccount: false } } : null,
     noPhoto ? { label: "Belum ada foto", clear: { noPhoto: false } } : null,
+    incomplete ? { label: "Data belum lengkap", clear: { incomplete: false } } : null,
   ];
   const active = candidates.filter((f): f is ActiveFilter => !!f);
   const clearAll = () => {
     setCoachingCountInput(null);
-    go({ gender: "", level: "", activity: "", coachingCount: null, noAccount: false, noPhoto: false });
+    go({ gender: "", level: "", activity: "", coachingCount: null, noAccount: false, noPhoto: false, incomplete: false });
   };
 
   return (
