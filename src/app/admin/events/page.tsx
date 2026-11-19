@@ -9,6 +9,7 @@ import { LeagueFilter } from "@/components/admin/event/LeagueFilter";
 import { LinkPagination } from "@/components/ui/Pagination";
 import { formatSessionDay } from "@/lib/format";
 import { eventFormatLabel } from "@/lib/events";
+import { normalizePrep, prepStatus } from "@/lib/eventPrep";
 import { monthGrid, monthKey, monthOf, parseMonth, todayWib, type YearMonth } from "@/lib/calendar";
 
 type Filter = "semua" | "mabar" | "kompetisi" | "liga";
@@ -77,7 +78,7 @@ export default async function EventsAdmin({
     const { data: monthEvents } = await withFilter(
       supabase
         .from("events")
-        .select("id, type, title, event_date, start_time, venue_id, status, league_id")
+        .select("id, type, title, event_date, start_time, venue_id, status, league_id, prep")
         .gte("event_date", grid[0])
         .lte("event_date", grid[grid.length - 1]),
     )
@@ -92,6 +93,8 @@ export default async function EventsAdmin({
       venue: (e.venue_id && venueName.get(e.venue_id)) || null,
       status: e.status,
       isLeague: !!validLeagueId(e.league_id),
+      // readiness only matters for what is still ahead
+      prep: e.event_date! >= today && e.status !== "finished" ? prepStatus(normalizePrep(e.prep)) : null,
     }));
   } else {
     totalPages = Math.max(1, Math.ceil(shownMeta.length / PAGE_SIZE));

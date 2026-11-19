@@ -5,6 +5,7 @@ import { ActionForm } from "@/components/admin/ActionForm";
 import { upsertCoachUser, unlinkCoachLogin } from "@/app/admin/users/actions";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { CoachPhotoInput } from "./CoachPhotoInput";
+import { formatWhatsapp } from "@/lib/accountRules";
 
 export type CoachResume = {
   coachingSessionsCount: number;
@@ -39,6 +40,10 @@ export type CoachUserItem = {
   venue_id?: string | null;
   position?: string | null;
   instagram?: string;
+  /** Stored as 628…; "" = no number */
+  whatsapp?: string;
+  /** Rp per hour; 0 = not set */
+  rate_per_hour?: number;
   bio?: string;
   photo_url?: string | null;
   resume?: CoachResume;
@@ -61,6 +66,8 @@ export function CoachUserForm({
 }) {
   const isEdit = Boolean(coach);
   const [createLogin, setCreateLogin] = useState(false);
+  const [rate, setRate] = useState(coach?.rate_per_hour ? String(coach.rate_per_hour) : "");
+  const [whatsapp, setWhatsapp] = useState(coach?.whatsapp ? formatWhatsapp(coach.whatsapp) : "");
 
   return (
     <div className="flex flex-col gap-4">
@@ -118,6 +125,37 @@ export function CoachUserForm({
               <option key={p.value} value={p.value}>{p.label}</option>
             ))}
           </select>
+        </div>
+
+        <div>
+          <div className="label">Nomor WhatsApp</div>
+          <input
+            className="field"
+            name="whatsapp"
+            type="tel"
+            inputMode="tel"
+            autoComplete="off"
+            // controlled: a rejected save must keep what was typed (form actions reset uncontrolled inputs)
+            value={whatsapp}
+            onChange={(e) => setWhatsapp(e.target.value)}
+            placeholder="0812-3456-7890"
+          />
+          <div className="text-2xs text-snow/50 mt-1">Dipakai untuk kirim konfirmasi jadwal event ke coach.</div>
+        </div>
+
+        <div>
+          <div className="label">Fee per jam (Rp)</div>
+          <input
+            className="field"
+            name="rate_per_hour"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            // shown with thousand dots as you type ("200.000"); the save action keeps only the digits
+            value={rate ? Number(rate).toLocaleString("id-ID") : ""}
+            onChange={(e) => setRate(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 12))}
+            placeholder="125.000"
+          />
         </div>
 
         <div>

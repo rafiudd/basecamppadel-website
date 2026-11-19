@@ -175,6 +175,8 @@ export default async function CoachManagementPage() {
       venue_id: doc.venue_id || null,
       position: doc.position || null,
       instagram: doc.instagram || "",
+      whatsapp: doc.whatsapp || "",
+      rate_per_hour: Number(doc.rate_per_hour) || 0,
       bio: doc.bio || "",
       photo_url: doc.photo_url ?? null,
       resume: {

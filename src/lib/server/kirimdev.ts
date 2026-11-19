@@ -74,8 +74,8 @@ export async function resolveKirimdevPhoneNumberId(): Promise<string> {
   }
 
   throw new Error(
-    "Tidak ditemukan nomor WhatsApp yang aktif di akun Kirimdev Anda. " +
-    "Silakan hubungkan nomor WhatsApp di dashboard kirimdev.com atau atur KIRIMDEV_PHONE_NUMBER_ID di file .env."
+    "Nomor WhatsApp pengirim belum terhubung atau sedang tidak aktif. " +
+    "Silakan sambungkan nomor WhatsApp di dashboard kirimdev.com atau hubungi tim teknis jika butuh bantuan."
   );
 }
 
@@ -94,7 +94,7 @@ export async function sendKirimdevWhatsAppMessage(params: {
   if (!apiKey) {
     return {
       success: false,
-      error: "Kirimdev API Key belum diset.",
+      error: "Layanan WhatsApp belum siap (konfigurasi API belum lengkap). Silakan hubungi tim teknis.",
     };
   }
 
@@ -112,7 +112,7 @@ export async function sendKirimdevWhatsAppMessage(params: {
   } catch (err: any) {
     return {
       success: false,
-      error: err?.message || "Gagal menentukan pengirim WhatsApp (Phone Number ID).",
+      error: err?.message || "Nomor WhatsApp pengirim belum siap digunakan. Silakan hubungi tim teknis.",
     };
   }
 
@@ -142,9 +142,29 @@ export async function sendKirimdevWhatsAppMessage(params: {
     const data = await res.json().catch(() => null);
 
     if (!res.ok) {
-      const errorMsg =
-        data?.error?.message ||
-        `Gagal mengirim pesan (HTTP ${res.status}: ${res.statusText})`;
+      const apiMessage = data?.error?.message;
+      const errorCode = data?.error?.code;
+      let errorMsg = `Gagal mengirim pesan WhatsApp (${res.status}: ${res.statusText})`;
+
+      if (apiMessage) {
+        const lower = apiMessage.toLowerCase();
+        if (
+          lower.includes("not connected") ||
+          lower.includes("disconnected") ||
+          errorCode === "whatsapp_number_not_verified"
+        ) {
+          errorMsg =
+            "Nomor WhatsApp pengirim sedang terputus (status: disconnected). " +
+            "Silakan scan QR / sambungkan ulang nomor di dashboard kirimdev.com.";
+        } else if (lower.includes("not registered") || lower.includes("not a valid whatsapp user")) {
+          errorMsg = `Nomor WhatsApp tujuan (${to}) tidak terdaftar di WhatsApp.`;
+        } else if (lower.includes("rate limit") || lower.includes("throttled")) {
+          errorMsg = "Pengiriman pesan melebihi batas frekuensi. Mohon tunggu beberapa saat sebelum mencoba lagi.";
+        } else {
+          errorMsg = apiMessage;
+        }
+      }
+
       return {
         success: false,
         error: errorMsg,
@@ -162,7 +182,7 @@ export async function sendKirimdevWhatsAppMessage(params: {
   } catch (err: any) {
     return {
       success: false,
-      error: err?.message || "Terjadi kesalahan jaringan saat menghubungi API Kirimdev.",
+      error: "Koneksi ke layanan WhatsApp sedang terganggu. Silakan periksa jaringan dan coba beberapa saat lagi.",
     };
   }
 }

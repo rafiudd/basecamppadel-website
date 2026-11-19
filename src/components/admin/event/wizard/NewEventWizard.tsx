@@ -11,17 +11,22 @@ import { StepFormat } from "./StepFormat";
 import { StepPeserta } from "./StepPeserta";
 import { StepDetail } from "./StepDetail";
 import { ErrorText } from "./StepFormat";
+import { StepSection } from "./parts";
+import { PrepFields } from "@/components/admin/event/prep/PrepFields";
+import { prepContext, coachConfirmWaLink, type CoachOption } from "@/lib/eventPrep";
+import { formatSessionDay } from "@/lib/format";
 
 const STEPS: { n: Step; label: string }[] = [
   { n: 1, label: "Tipe" },
   { n: 2, label: "Format" },
   { n: 3, label: "Peserta" },
   { n: 4, label: "Detail & poin" },
+  { n: 5, label: "Persiapan" },
 ];
 
 /**
- * Buat Event: Tipe → Format → Peserta → Detail & poin, in order (no skipping ahead). Only the last
- * step is a form; earlier steps post as hidden fields.
+ * Buat Event: Tipe → Format → Peserta → Detail & poin → Persiapan, in order (no skipping ahead).
+ * Steps 4–5 share one form (step 4 stays mounted, hidden, on step 5); steps 1–3 post as hidden fields.
  */
 export function NewEventWizard({
   players,
@@ -29,6 +34,8 @@ export function NewEventWizard({
   courts,
   presets,
   hourRates,
+  coaches,
+  picOptions,
   initialLeague,
 }: {
   players: PlayerSummary[];
@@ -36,6 +43,8 @@ export function NewEventWizard({
   courts: Court[];
   presets: PresetSummary[];
   hourRates: CourtHourRate[];
+  coaches: CoachOption[];
+  picOptions: string[];
   initialLeague?: import("./useEventWizard").InitialLeagueContext;
 }) {
   const w = useEventWizard({ players, courts, initialLeague });
@@ -64,15 +73,34 @@ export function NewEventWizard({
           </div>
         </>
       ) : (
-        // the capture handler runs before the form's submit, so an incomplete step 4 never posts
-        <div onSubmitCapture={(e) => !w.canSubmit() && e.preventDefault()}>
+        // Capture runs before the form's own submit: Enter on step 4 moves on instead of creating, and
+        // the final submit is blocked while step 4 is incomplete.
+        <div
+          onSubmitCapture={(e) => {
+            if (w.step === 4) {
+              e.preventDefault();
+              w.next();
+            } else if (!w.canSubmit()) e.preventDefault();
+          }}
+        >
           <ActionForm action={createCompetition} successText="Event dibuat" className="flex flex-col gap-5">
             <EarlierStepsFields w={w} initialLeague={initialLeague} />
-            <StepDetail w={w} venues={venues} presets={presets} hourRates={hourRates} />
+            <div hidden={w.step !== 4}>
+              <StepDetail w={w} venues={venues} presets={presets} hourRates={hourRates} />
+            </div>
+            {w.step === 5 && (
+              <StepPersiapan w={w} coaches={coaches} picOptions={picOptions} venues={venues} hourRates={hourRates} />
+            )}
             <StepErrors messages={w.stepErrors} />
             <div className="flex justify-between gap-2">
               {back}
-              <button type="submit" className="btn btn-coral text-ink min-h-11">Buat Event</button>
+              {/* Distinct keys: reusing one <button> would flip it to type="submit" while the "Lanjut"
+                  click is still being handled, and that same click would then create the event. */}
+              {w.step === 4 ? (
+                <button key="next" type="button" onClick={w.next} className="btn btn-volt min-h-11">Lanjut →</button>
+              ) : (
+                <button key="submit" type="submit" className="btn btn-coral text-ink min-h-11">Buat Event</button>
+              )}
             </div>
           </ActionForm>
         </div>
@@ -146,5 +174,80 @@ function EarlierStepsFields({ w, initialLeague }: { w: EventWizard; initialLeagu
       {initialLeague?.volumeId && <input type="hidden" name="league_volume_id" value={initialLeague.volumeId} />}
       {initialLeague?.volumeNum && <input type="hidden" name="volume_number" value={initialLeague.volumeNum} />}
     </>
+  );
+}
+
+function StepPersiapan({
+  w,
+  coaches,
+  picOptions,
+  venues,
+  hourRates,
+}: {
+  w: EventWizard;
+  coaches: CoachOption[];
+  picOptions: string[];
+  venues: Venue[];
+  hourRates: CourtHourRate[];
+}) {
+  const selectedCoach = coaches.find((c) => c.id === w.prep.coach_id);
+  const waLink = selectedCoach?.whatsapp
+    ? coachConfirmWaLink({
+        phone: selectedCoach.whatsapp,
+        coachName: selectedCoach.name,
+        title: w.type === "mabar" ? "Mabar Padel" : w.details.title || "Turnamen Padel",
+        day: w.details.eventDate ? formatSessionDay(w.details.eventDate) : null,
+        time: w.details.startTime ? w.details.startTime.slice(0, 5) : null,
+        durationHours: Number(w.details.durationHours) || 2,
+        venue: venues.find((v) => v.id === w.details.venueId)?.name ?? null,
+      })
+    : null;
+
+  return (
+    <StepSection title="Persiapan" sub="Opsional, bisa dilengkapi nanti di halaman event.">
+      <PrepFields
+        value={w.prep}
+        onChange={w.setPrep}
+        coaches={coaches}
+        picOptions={picOptions}
+        context={prepContext({
+          venueId: w.details.venueId || null,
+          venueName: venues.find((v) => v.id === w.details.venueId)?.name ?? null,
+          courts: w.details.venueCourts.filter((c) => w.details.courtIds.includes(c.id)),
+          hourRates,
+          eventDate: w.details.eventDate || null,
+          startTime: w.details.startTime || null,
+          durationHours: Number(w.details.durationHours),
+        })}
+        coachExtra={
+          selectedCoach ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              {!selectedCoach.hasWhatsapp ? (
+                <span className="text-caption text-coral-soft">
+                  Nomor WA {selectedCoach.name} belum diisi di data coach.
+                </span>
+              ) : waLink ? (
+                <a
+                  href={waLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn min-h-11 px-4 whitespace-nowrap inline-flex items-center gap-2"
+                >
+                  Kirim konfirmasi WA (wa.me)
+                </a>
+              ) : null}
+              <span className="text-caption text-snow/65">
+                Buka WhatsApp untuk konfirmasi jadwal ke {selectedCoach.name}.
+              </span>
+            </div>
+          ) : (
+            <p className="m-0 text-caption text-snow/65">
+              Konfirmasi WA ke coach bisa dikirim lewat link wa.me setelah coach dipilih.
+            </p>
+          )
+        }
+      />
+      <input type="hidden" name="prep" value={JSON.stringify(w.prep)} />
+    </StepSection>
   );
 }

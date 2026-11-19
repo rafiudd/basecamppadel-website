@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { NewEventWizard } from "@/components/admin/event/wizard/NewEventWizard";
+import { loadPrepOptions } from "@/app/admin/events/_prep";
 
 export default async function NewEventPage({
   searchParams,
@@ -14,12 +15,13 @@ export default async function NewEventPage({
 }) {
   const sp = searchParams ? await searchParams : {};
   const supabase = await createClient();
-  const [{ data: players }, { data: venues }, { data: courts }, { data: presets }, { data: hourRates }] = await Promise.all([
+  const [{ data: players }, { data: venues }, { data: courts }, { data: presets }, { data: hourRates }, prepOptions] = await Promise.all([
     supabase.from("players").select("id, name, gender, level, region").eq("active", true).order("name"),
     supabase.from("venues").select("*").eq("active", true).order("name"),
     supabase.from("courts").select("*").eq("active", true).order("name"),
     supabase.from("point_presets").select("id, name").order("is_default", { ascending: false }).order("created_at"),
     supabase.from("court_hour_rates").select("*"),
+    loadPrepOptions(supabase, null),
   ]);
 
   return (
@@ -29,6 +31,8 @@ export default async function NewEventPage({
       courts={courts ?? []}
       presets={presets ?? []}
       hourRates={hourRates ?? []}
+      picOptions={prepOptions.picOptions}
+      coaches={prepOptions.coaches}
       initialLeague={{
         leagueId: sp.league_id,
         volumeId: sp.volume_id,

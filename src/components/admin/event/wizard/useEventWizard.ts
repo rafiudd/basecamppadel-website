@@ -9,8 +9,9 @@ import type { Court, EventType, GenFormat, ScoreMode } from "@/lib/database.type
 import type { PlayerSummary } from "@/components/admin/event/types";
 import type { ReclubImportResult } from "@/components/admin/ReclubImportModal";
 import { placeInPairs } from "@/lib/reclub";
+import { EMPTY_PREP, type EventPrep } from "@/lib/eventPrep";
 
-export type Step = 1 | 2 | 3 | 4;
+export type Step = 1 | 2 | 3 | 4 | 5;
 export type TeamSlot = { p1: string; p2: string; group: string; team?: string | null };
 export type PresetSummary = { id: string; name: string };
 export type InitialLeagueContext = {
@@ -59,6 +60,8 @@ export function useEventWizard({
     return out;
   }, [serverPlayers, extraPlayers]);
   const [step, setStep] = useState<Step>(1);
+  /** Step 5 (Persiapan) is optional: an event can be created with nothing prepared yet. */
+  const [prep, setPrep] = useState<EventPrep>(EMPTY_PREP);
   const [showErrors, setShowErrors] = useState(false);
   const [type, setType] = useState<EventType | null>(initialLeague?.leagueId ? "kompetisi" : null);
   const isMabar = type === "mabar";
@@ -279,10 +282,14 @@ export function useEventWizard({
     setShowErrors(false);
     setStep(n);
   };
-  /** Final submit guard: false (and the missing fields outlined) while step 4 is incomplete. */
+  /** Final submit guard: step 4 (details) must be complete; Persiapan never blocks. */
   const canSubmit = () => {
-    if (current.length) setShowErrors(true);
-    return !current.length;
+    if (issues(4).length) {
+      setStep(4);
+      setShowErrors(true);
+      return false;
+    }
+    return true;
   };
 
   return {
@@ -339,6 +346,8 @@ export function useEventWizard({
       priceAmount,
       setPriceAmount,
     },
+    prep,
+    setPrep,
     nameOf,
     courtName,
     players,
