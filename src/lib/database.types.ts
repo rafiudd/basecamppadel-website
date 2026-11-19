@@ -578,6 +578,32 @@ export type ReclubMatchDismissal = {
   created_at: string;
 };
 
+export type CrmActivityType = "wa_sent" | "email_sent" | "invited" | "note";
+
+export type CrmActivity = {
+  id: string;
+  player_id: string | null;
+  reclub_user_id: number | null;
+  type: CrmActivityType;
+  summary: string;
+  actor_name: string | null;
+  meta: Record<string, unknown> | null;
+  created_at: string;
+};
+
+export type CrmLead = {
+  id: string;
+  reclub_user_id: number | null;
+  player_id: string | null;
+  name: string;
+  gender: Gender | null;
+  whatsapp: string | null;
+  email: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 type Insert<T, Required extends keyof T> = Pick<T, Required> & Partial<Omit<T, Required>>;
 
 export type Database = {
@@ -797,6 +823,18 @@ export type Database = {
         Row: ReclubMatchDismissal;
         Insert: Insert<ReclubMatchDismissal, "reclub_user_id" | "player_id">;
         Update: Partial<ReclubMatchDismissal>;
+        Relationships: [];
+      };
+      crm_activities: {
+        Row: CrmActivity;
+        Insert: Insert<CrmActivity, "type" | "summary">;
+        Update: Partial<CrmActivity>;
+        Relationships: [];
+      };
+      crm_leads: {
+        Row: CrmLead;
+        Insert: Insert<CrmLead, "name">;
+        Update: Partial<CrmLead>;
         Relationships: [];
       };
     };
