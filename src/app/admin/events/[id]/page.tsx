@@ -5,11 +5,14 @@ import { createClient } from "@/lib/supabase/server";
 import { loadCompetition, type CompetitionData } from "@/lib/compData";
 import { loadMabarRounds } from "@/lib/mabar";
 import { formatSessionDay } from "@/lib/format";
+import { normalizePrep, prepContext, prepStatus, type PrepContext } from "@/lib/eventPrep";
 import { EventHeader } from "@/components/admin/event/EventHeader";
 import { EventRealtime } from "@/components/admin/event/EventRealtime";
 import { KompetisiTabs, validCompTab, type CompTab } from "@/components/admin/event/kompetisi/KompetisiTabs";
 import { MabarDetail } from "@/components/admin/event/mabar/MabarDetail";
 import { KeuanganTab } from "@/components/admin/event/KeuanganTab";
+import { PersiapanTab } from "@/components/admin/event/prep/PersiapanTab";
+import { loadPrepOptions } from "@/app/admin/events/_prep";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { CompEvent, Court, CourtHourRate } from "@/lib/database.types";
@@ -55,7 +58,8 @@ export default async function EventDetailPage({
     .filter(Boolean)
     .join(" · ");
 
-  const showKeuangan = view === "keuangan";
+  const section: Section = view === "keuangan" || view === "persiapan" ? view : "overview";
+  const prepReady = prepStatus(normalizePrep(event.prep));
 
   return (
     <div className="flex flex-col gap-5">
@@ -70,9 +74,23 @@ export default async function EventDetailPage({
         leagueId={league?.id ?? null}
         hourRates={hourRates ?? []}
       />
-      <EventSectionNav eventId={event.id} active={showKeuangan ? "keuangan" : "overview"} />
-      <Suspense key={`${view ?? "overview"}-${tab ?? "default"}`} fallback={<EventContentSkeleton />}>
-        {showKeuangan ? (
+      <EventSectionNav eventId={event.id} active={section} prepLabel={`${prepReady.readyCount}/${prepReady.total}`} />
+      <Suspense key={`${section}-${tab ?? "default"}`} fallback={<EventContentSkeleton />}>
+        {section === "persiapan" ? (
+          <AsyncPersiapanContent
+            event={event}
+            venueName={venue?.name ?? null}
+            context={prepContext({
+              venueId: event.venue_id,
+              venueName: venue?.name ?? null,
+              courts: (courts ?? []).filter((c) => event.court_ids.includes(c.id)),
+              hourRates: hourRates ?? [],
+              eventDate: event.event_date,
+              startTime: event.start_time,
+              durationHours: event.duration_hours,
+            })}
+          />
+        ) : section === "keuangan" ? (
           <AsyncKeuanganContent
             event={event}
             allCourts={courts ?? []}
@@ -112,6 +130,36 @@ async function AsyncKeuanganContent({
       hourRates={hourRates}
       transactions={transactions ?? []}
       participantCount={participantCount}
+    />
+  );
+}
+
+/** Streaming tab content: Persiapan */
+async function AsyncPersiapanContent({
+  event,
+  context,
+  venueName,
+}: {
+  event: CompEvent;
+  context: PrepContext;
+  venueName: string | null;
+}) {
+  const supabase = await createClient();
+  const prep = normalizePrep(event.prep);
+  // an inactive coach stays listed when this event already uses them
+  const { coaches, picOptions } = await loadPrepOptions(supabase, prep.coach_id);
+  return (
+    <PersiapanTab
+      key={JSON.stringify(prep)}
+      eventId={event.id}
+      eventTitle={event.title}
+      eventDate={event.event_date}
+      startTime={event.start_time}
+      venueName={venueName}
+      saved={prep}
+      coaches={coaches}
+      picOptions={picOptions}
+      context={context}
     />
   );
 }
@@ -197,17 +245,24 @@ async function getParticipantCount(supabase: any, event: CompEvent): Promise<num
   return 0;
 }
 
-/** "Overview" (the event's own type-specific content) vs "Keuangan" (budget, same shape for both types). */
-function EventSectionNav({ eventId, active }: { eventId: string; active: "overview" | "keuangan" }) {
-  const base = "no-underline flex-1 basis-0 sm:flex-none sm:basis-auto rounded-tile min-h-11 px-5 py-2 text-sm font-bold flex items-center justify-center";
+type Section = "overview" | "persiapan" | "keuangan";
+
+/** Event sections: Overview (the type-specific content), Persiapan (venue, coach, equipment), Keuangan (budget). */
+function EventSectionNav({ eventId, active, prepLabel }: { eventId: string; active: Section; prepLabel: string }) {
+  const base = "no-underline flex-1 basis-0 sm:flex-none sm:basis-auto rounded-tile min-h-11 px-4 sm:px-5 py-2 text-sm font-bold flex items-center justify-center gap-1.5";
+  const items: { id: Section; label: string; href: string; extra?: string }[] = [
+    { id: "overview", label: "Overview", href: `/admin/events/${eventId}` },
+    { id: "persiapan", label: "Persiapan", href: `/admin/events/${eventId}?view=persiapan`, extra: prepLabel },
+    { id: "keuangan", label: "Keuangan", href: `/admin/events/${eventId}?view=keuangan` },
+  ];
   return (
-    <nav className="flex gap-1.5 p-1 rounded-card bg-ink-3 w-fit" aria-label="Bagian event">
-      <Link href={`/admin/events/${eventId}`} className={`${base} ${active === "overview" ? "bg-volt text-indigo" : "text-snow/85"}`}>
-        Overview
-      </Link>
-      <Link href={`/admin/events/${eventId}?view=keuangan`} className={`${base} ${active === "keuangan" ? "bg-volt text-indigo" : "text-snow/85"}`}>
-        Keuangan
-      </Link>
+    <nav className="flex gap-1.5 p-1 rounded-card bg-ink-3 w-full sm:w-fit" aria-label="Bagian event">
+      {items.map((it) => (
+        <Link key={it.id} href={it.href} aria-current={active === it.id ? "page" : undefined} className={`${base} ${active === it.id ? "bg-volt text-indigo" : "text-snow/85"}`}>
+          {it.label}
+          {it.extra && <span className="text-xs font-semibold opacity-70">{it.extra}</span>}
+        </Link>
+      ))}
     </nav>
   );
 }

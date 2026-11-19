@@ -9,7 +9,16 @@ import { deleteCoach } from "@/app/admin/users/actions";
 import { MOBILE_CARD } from "@/components/admin/cardStyles";
 import { ActiveBadge } from "@/components/ui/Badge";
 import { TrashIcon } from "@/components/ui/icons";
-import { formatDateShortIndo } from "@/lib/format";
+import { formatDateShortIndo, formatRupiah } from "@/lib/format";
+
+/** "Rp125.000 / jam", or a muted dash while no rate is set. */
+function RateCell({ rate }: { rate?: number }) {
+  return rate ? (
+    <span className="text-snow/90 whitespace-nowrap">{formatRupiah(rate)} <span className="text-snow/55">/ jam</span></span>
+  ) : (
+    <span className="text-snow/40 text-xs italic">Belum diisi</span>
+  );
+}
 
 export function CoachUsersClient({
   coaches,
@@ -58,6 +67,7 @@ export function CoachUsersClient({
             <tr className="text-left text-xs text-snow/65 uppercase tracking-table">
               <th className="pb-2.5 pr-3 font-semibold">Nama Coach</th>
               <th className="pb-2.5 pr-3 font-semibold">Status</th>
+              <th className="pb-2.5 pr-3 font-semibold">Fee / jam</th>
               <th className="pb-2.5 pr-3 font-semibold">Akun Login</th>
               <th className="pb-2.5 pr-3 font-semibold">Resume Aktivitas</th>
               <th className="pb-2.5 text-right font-semibold">Aksi</th>
@@ -75,6 +85,9 @@ export function CoachUsersClient({
                   </td>
                   <td className="py-3 pr-3 whitespace-nowrap">
                     <ActiveBadge active={c.active} />
+                  </td>
+                  <td className="py-3 pr-3">
+                    <RateCell rate={c.rate_per_hour} />
                   </td>
                   <td className="py-3 pr-3 whitespace-nowrap">
                     {c.email ? (
@@ -150,6 +163,11 @@ export function CoachUsersClient({
                     <span className={c.active ? "" : "text-snow/50"}>{c.name}</span>
                     <ActiveBadge active={c.active} />
                   </div>
+                </div>
+
+                <div className="text-sm flex items-center gap-2">
+                  <span className="text-snow/55 text-xs">Fee</span>
+                  <RateCell rate={c.rate_per_hour} />
                 </div>
 
                 <div className="text-sm">

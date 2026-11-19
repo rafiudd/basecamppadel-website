@@ -44,3 +44,8 @@ export function monthGrid({ y, m }: YearMonth): string[] {
   for (; day <= end; day.setUTCDate(day.getUTCDate() + 1)) days.push(day.toISOString().slice(0, 10));
   return days;
 }
+
+/** Whole days from `from` to `to` ("YYYY-MM-DD"); 2 for an event two days ahead (H-2), negative when past. */
+export function daysUntil(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}

@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
 import { uploadImage } from "@/lib/server/storage";
+import { normalizeWhatsapp } from "@/lib/accountRules";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 
@@ -353,6 +354,11 @@ export async function upsertCoachUser(_: ActionState, fd: FormData): Promise<Act
     const venueId = str(fd, "venue_id") || null;
     const position = str(fd, "position") || null;
     const instagram = str(fd, "instagram").replace(/^@/, "");
+    const ratePerHour = Math.max(0, Math.round(Number(str(fd, "rate_per_hour").replace(/\D/g, "")) || 0));
+    // stored as 628…, the same format as players; empty = no number
+    const whatsappRaw = str(fd, "whatsapp");
+    const whatsapp = whatsappRaw ? normalizeWhatsapp(whatsappRaw) : "";
+    if (whatsapp === null) throw new Error("Nomor WhatsApp tidak valid. Contoh: 0812-3456-7890.");
     const bio = str(fd, "bio");
 
     if (!name) throw new Error("Nama coach wajib diisi.");
@@ -422,7 +428,7 @@ export async function upsertCoachUser(_: ActionState, fd: FormData): Promise<Act
     }
 
     if (coachId) {
-      const updateData: Record<string, any> = { name, active, slug, venue_id: venueId, position, instagram, bio };
+      const updateData: Record<string, any> = { name, active, slug, venue_id: venueId, position, instagram, whatsapp, bio, rate_per_hour: ratePerHour };
       if (authUserId) updateData.user_id = authUserId;
       if (photo) updateData.photo_url = photo;
       else if (fd.get("remove_photo") === "on") updateData.photo_url = null;
@@ -440,7 +446,9 @@ export async function upsertCoachUser(_: ActionState, fd: FormData): Promise<Act
         venue_id: venueId,
         position,
         instagram,
+        whatsapp,
         bio,
+        rate_per_hour: ratePerHour,
         photo_url: photo,
         user_id: authUserId,
         created_at: new Date().toISOString(),

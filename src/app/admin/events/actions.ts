@@ -8,6 +8,7 @@ import type { CompEvent, GenFormat, ScoreMode } from "@/lib/database.types";
 import type { ActionState } from "@/lib/actionState";
 import { isAmericanoFormat, isFixedFormat, presetPoints } from "@/lib/events";
 import { assertEditableRoster, friendly, guard, guardResult, int, load, revalidateEvent, str, type Supa } from "./_shared";
+import { readPostedPrep } from "./_prep";
 import { resetMabarEvent } from "./mabar-actions";
 import { resetCompetition } from "./match-actions";
 import { sendPushToAll } from "@/lib/webpush";
@@ -46,6 +47,11 @@ function readDetails(fd: FormData) {
       .filter(([k]) => fd.has(k) || k === "title")
       .map(([k, read]) => [k, read()]),
   ) as Partial<{ [K in keyof typeof all]: ReturnType<(typeof all)[K]> }> & { title: string };
+}
+
+/** The wizard's Persiapan step, read before anything is written so a bad value fails the whole create. */
+async function readWizardPrep(supabase: Supa, fd: FormData) {
+  return fd.has("prep") ? { prep: await readPostedPrep(supabase, fd, null) } : {};
 }
 
 /** Points come from the chosen preset (copied onto the event so later preset edits don't change it). */
@@ -93,12 +99,14 @@ async function createKompetisi(supabase: Supa, fd: FormData) {
   if (filled.length > numTeams) throw new Error(`Jumlah tim (${filled.length}) melebihi format (${numTeams}).`);
 
   const details = readDetails(fd);
+  const prep = await readWizardPrep(supabase, fd);
   const volume = await readLeagueVolume(supabase, fd);
 
   const { data: event, error } = await supabase
     .from("events")
     .insert({
       ...details,
+      ...prep,
       ...(await readPreset(supabase, fd)),
       slug: slugify(details.title),
       type: "kompetisi",
@@ -179,6 +187,7 @@ async function createMabar(supabase: Supa, fd: FormData) {
   if (quota && playerIds.length > quota) throw new Error(`Peserta (${playerIds.length}) melebihi kuota (${quota}).`);
 
   const details = readDetails(fd);
+  const prep = await readWizardPrep(supabase, fd);
   const { data: gen, error: genErr } = await supabase
     .from("gen_events")
     .insert({ title: details.title, format, court_ids: details.court_ids ?? [] })
@@ -201,6 +210,7 @@ async function createMabar(supabase: Supa, fd: FormData) {
     .from("events")
     .insert({
       ...details,
+      ...prep,
       ...(await readPreset(supabase, fd)),
       slug: slugify(details.title),
       type: "mabar",
