@@ -530,6 +530,54 @@ export type ClassReview = {
   created_at: string;
 };
 
+export type ReclubMeetArchive = {
+  id: string;
+  code: string;
+  url: string;
+  name: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:MM
+  duration_hours: number;
+  fee_amount: number;
+  quota: number | null;
+  venue_name: string;
+  club_slug: string | null;
+  is_past: boolean;
+  confirmed_count: number;
+  waitlist_count: number;
+  invited_count: number;
+  request_count: number;
+  last_synced_at: string;
+  created_at: string;
+};
+
+export type ReclubParticipantStatus = "confirmed" | "waitlisted" | "invited" | "requested" | "maybe" | "other";
+
+export type ReclubMeetParticipant = {
+  id: string;
+  meet_code: string;
+  meet_date: string; // YYYY-MM-DD
+  meet_time: string; // HH:MM
+  meet_name: string;
+  venue_name: string;
+  reclub_user_id: number;
+  name: string;
+  username: string;
+  gender: Gender | null;
+  image_url: string | null;
+  status: ReclubParticipantStatus;
+  is_host: boolean;
+  team: string | null;
+  synced_at: string;
+};
+
+export type ReclubMatchDismissal = {
+  id: string;
+  reclub_user_id: number;
+  player_id: string;
+  created_at: string;
+};
+
 type Insert<T, Required extends keyof T> = Pick<T, Required> & Partial<Omit<T, Required>>;
 
 export type Database = {
@@ -731,6 +779,24 @@ export type Database = {
         Row: EventTransaction;
         Insert: Insert<EventTransaction, "event_id" | "type" | "label">;
         Update: Partial<EventTransaction>;
+        Relationships: [];
+      };
+      reclub_meets: {
+        Row: ReclubMeetArchive;
+        Insert: Insert<ReclubMeetArchive, "code" | "url" | "name" | "date" | "time">;
+        Update: Partial<ReclubMeetArchive>;
+        Relationships: [];
+      };
+      reclub_meet_participants: {
+        Row: ReclubMeetParticipant;
+        Insert: Insert<ReclubMeetParticipant, "meet_code" | "meet_date" | "meet_time" | "meet_name" | "reclub_user_id" | "name">;
+        Update: Partial<ReclubMeetParticipant>;
+        Relationships: [];
+      };
+      reclub_match_dismissals: {
+        Row: ReclubMatchDismissal;
+        Insert: Insert<ReclubMatchDismissal, "reclub_user_id" | "player_id">;
+        Update: Partial<ReclubMatchDismissal>;
         Relationships: [];
       };
     };
