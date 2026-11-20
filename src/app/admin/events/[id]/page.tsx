@@ -4,12 +4,18 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loadCompetition, type CompetitionData } from "@/lib/compData";
 import { loadMabarRounds } from "@/lib/mabar";
-import { formatSessionDay } from "@/lib/format";
+import { formatDateShortIndo, formatSessionDay } from "@/lib/format";
 import { EventHeader } from "@/components/admin/event/EventHeader";
 import { EventRealtime } from "@/components/admin/event/EventRealtime";
 import { KompetisiTabs, validCompTab, type CompTab } from "@/components/admin/event/kompetisi/KompetisiTabs";
 import { MabarDetail } from "@/components/admin/event/mabar/MabarDetail";
 import { KeuanganTab } from "@/components/admin/event/KeuanganTab";
+import { EventPesertaTab, type PesertaRow } from "@/components/admin/event/EventPesertaTab";
+import type { InviteEventOption, InvitePlayerCandidate } from "@/components/admin/event/InvitePlayersModal";
+import { pinLabelForLevel } from "@/lib/crm";
+import { daysBetweenDates } from "@/lib/reclubArchive";
+import { nextPinLevel, type PlayerLevelName } from "@/lib/pinJourney";
+import { LEVEL_PIN } from "@/lib/coaching";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { CompEvent, Court, CourtHourRate } from "@/lib/database.types";
@@ -56,6 +62,8 @@ export default async function EventDetailPage({
     .join(" · ");
 
   const showKeuangan = view === "keuangan";
+  const showPeserta = view === "peserta";
+  const activeSection = showKeuangan ? "keuangan" : showPeserta ? "peserta" : "overview";
 
   return (
     <div className="flex flex-col gap-5">
@@ -70,7 +78,7 @@ export default async function EventDetailPage({
         leagueId={league?.id ?? null}
         hourRates={hourRates ?? []}
       />
-      <EventSectionNav eventId={event.id} active={showKeuangan ? "keuangan" : "overview"} />
+      <EventSectionNav eventId={event.id} active={activeSection} />
       <Suspense key={`${view ?? "overview"}-${tab ?? "default"}`} fallback={<EventContentSkeleton />}>
         {showKeuangan ? (
           <AsyncKeuanganContent
@@ -78,6 +86,8 @@ export default async function EventDetailPage({
             allCourts={courts ?? []}
             hourRates={hourRates ?? []}
           />
+        ) : showPeserta ? (
+          <AsyncPesertaContent event={event} venues={venues ?? []} />
         ) : event.type === "mabar" ? (
           <AsyncMabarContent event={event} />
         ) : (
@@ -197,13 +207,231 @@ async function getParticipantCount(supabase: any, event: CompEvent): Promise<num
   return 0;
 }
 
-/** "Overview" (the event's own type-specific content) vs "Keuangan" (budget, same shape for both types). */
-function EventSectionNav({ eventId, active }: { eventId: string; active: "overview" | "keuangan" }) {
+/** Streaming tab content: Peserta (Reclub + Web + Undangan) */
+async function AsyncPesertaContent({
+  event,
+  venues,
+}: {
+  event: CompEvent;
+  venues: { id: string; name: string }[];
+}) {
+  const supabase = await createClient();
+  const todayYmd = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
+
+  const [
+    { data: reclubParts },
+    { data: webTeamPlayers },
+    { data: genParts },
+    { data: invitations },
+    { data: players },
+    { data: profiles },
+    { data: upcomingEvents },
+    { data: coachingPlayers },
+    { data: coachingSessions },
+    { data: allMabarPlayers },
+  ] = await Promise.all([
+    event.reclub_meet_code
+      ? supabase.from("reclub_meet_participants").select("*").eq("meet_code", event.reclub_meet_code)
+      : Promise.resolve({ data: [] }),
+    supabase.from("comp_team_players").select("player_id").eq("event_id", event.id),
+    event.gen_event_id
+      ? supabase.from("gen_participants").select("player_id, name").eq("event_id", event.gen_event_id).eq("active", true)
+      : Promise.resolve({ data: [] }),
+    supabase.from("event_invitations").select("*").eq("event_id", event.id).order("sent_at", { ascending: false }),
+    supabase.from("players").select("id, name, level, whatsapp, photo_url, reclub_user_id").eq("active", true).order("name"),
+    supabase.from("profiles").select("player_id, email"),
+    supabase.from("events").select("id, title, event_date, start_time, duration_hours, venue_id, price_amount, quota, reclub_meet_code, status").neq("status", "finished").order("event_date"),
+    supabase.from("coaching_session_players").select("player_id, session_id, coach_notes"),
+    supabase.from("coaching_sessions").select("id, session_date"),
+    supabase.from("comp_team_players").select("player_id, event_id"),
+  ]);
+
+  const playerList = players ?? [];
+  const playerById = new Map(playerList.map((p) => [p.id, p]));
+  const playerByReclubId = new Map(
+    playerList.filter((p) => p.reclub_user_id != null).map((p) => [p.reclub_user_id as number, p]),
+  );
+  const emailByPlayerId = new Map(
+    (profiles ?? []).filter((pr) => pr.player_id).map((pr) => [pr.player_id as string, pr.email]),
+  );
+  const venueById = new Map(venues.map((v) => [v.id, v.name]));
+
+  // Build unified Peserta rows
+  const rows: PesertaRow[] = [];
+  const registeredPlayerIds = new Set<string>();
+  const registeredReclubIds = new Set<number>();
+
+  for (const rp of reclubParts ?? []) {
+    const linked = playerByReclubId.get(rp.reclub_user_id);
+    if (linked) registeredPlayerIds.add(linked.id);
+    registeredReclubIds.add(rp.reclub_user_id);
+    rows.push({
+      key: `reclub:${rp.reclub_user_id}`,
+      name: rp.name,
+      source: "Reclub",
+      status: rp.status,
+      playerId: linked?.id ?? null,
+      playerName: linked?.name ?? null,
+      reclubUserId: rp.reclub_user_id,
+      reclubUsername: rp.username || null,
+      invitationId: null,
+      invitationChannel: null,
+      invitationStatus: null,
+      invitationTime: null,
+      invitationError: null,
+      note: null,
+    });
+  }
+
+  // Web registrations (exclude those already represented via Reclub link)
+  const webPlayerIds = new Set<string>([
+    ...(webTeamPlayers ?? []).map((w) => w.player_id),
+    ...(genParts ?? []).map((g) => g.player_id).filter((pid): pid is string => !!pid),
+  ]);
+  for (const pid of webPlayerIds) {
+    if (registeredPlayerIds.has(pid)) continue;
+    registeredPlayerIds.add(pid);
+    const p = playerById.get(pid);
+    if (!p) continue;
+    rows.push({
+      key: `web:${pid}`,
+      name: p.name,
+      source: "Web",
+      status: "confirmed",
+      playerId: p.id,
+      playerName: p.name,
+      reclubUserId: p.reclub_user_id ?? null,
+      reclubUsername: null,
+      invitationId: null,
+      invitationChannel: null,
+      invitationStatus: null,
+      invitationTime: null,
+      invitationError: null,
+      note: "Didaftarkan admin",
+    });
+  }
+
+  // Latest invitation per recipient (skip if they already registered on Reclub/Web)
+  const invitedPlayerIds = new Set<string>();
+  const seenInvKey = new Set<string>();
+  for (const inv of invitations ?? []) {
+    if (inv.player_id && registeredPlayerIds.has(inv.player_id)) continue;
+    if (inv.reclub_user_id != null && registeredReclubIds.has(inv.reclub_user_id)) continue;
+    const invKey = inv.player_id ? `p:${inv.player_id}` : `n:${inv.name}`;
+    if (seenInvKey.has(invKey)) continue;
+    seenInvKey.add(invKey);
+    if (inv.player_id) invitedPlayerIds.add(inv.player_id);
+
+    const p = inv.player_id ? playerById.get(inv.player_id) : undefined;
+    rows.push({
+      key: `inv:${inv.id}`,
+      name: inv.name,
+      source: "Undangan",
+      status: "invited",
+      playerId: inv.player_id,
+      playerName: p?.name ?? null,
+      reclubUserId: inv.reclub_user_id,
+      reclubUsername: null,
+      invitationId: inv.id,
+      invitationChannel: inv.channel,
+      invitationStatus: inv.status,
+      invitationTime: inv.sent_at,
+      invitationError: inv.error_message,
+      note: null,
+    });
+  }
+
+  // Candidates for InvitePlayersModal
+  const sessionDateById = new Map((coachingSessions ?? []).map((s) => [s.id, s.session_date]));
+  const coachingByPlayer = new Map<string, { count: number; lastDate: string | null; lastNote: string | null }>();
+  for (const cp of coachingPlayers ?? []) {
+    const dt = sessionDateById.get(cp.session_id) ?? null;
+    const prev = coachingByPlayer.get(cp.player_id) ?? { count: 0, lastDate: null, lastNote: null };
+    const isNewer = dt && (!prev.lastDate || dt > prev.lastDate);
+    coachingByPlayer.set(cp.player_id, {
+      count: prev.count + 1,
+      lastDate: isNewer ? dt : prev.lastDate,
+      lastNote: isNewer && cp.coach_notes ? cp.coach_notes : prev.lastNote,
+    });
+  }
+  const mabarCountByPlayer = new Map<string, number>();
+  for (const mp of allMabarPlayers ?? []) {
+    mabarCountByPlayer.set(mp.player_id, (mabarCountByPlayer.get(mp.player_id) ?? 0) + 1);
+  }
+
+  const inviteCandidates: InvitePlayerCandidate[] = playerList.map((p) => {
+    const cInfo = coachingByPlayer.get(p.id);
+    const pinName = pinLabelForLevel(p.level);
+    const nextLvl = p.level ? nextPinLevel(p.level as PlayerLevelName) : null;
+    const nextPinName = nextLvl ? LEVEL_PIN[nextLvl] : null;
+    const lastDate = cInfo?.lastDate ?? null;
+
+    return {
+      playerId: p.id,
+      reclubUserId: p.reclub_user_id ?? null,
+      name: p.name,
+      photoUrl: p.photo_url,
+      whatsapp: p.whatsapp,
+      email: emailByPlayerId.get(p.id) ?? null,
+      pinName,
+      nextPinName,
+      coachingCount: cInfo?.count ?? 0,
+      mabarCount: mabarCountByPlayer.get(p.id) ?? 0,
+      lastPlayedDate: lastDate,
+      daysSinceLast: lastDate ? daysBetweenDates(lastDate, todayYmd) : null,
+      avgScore: null,
+      lastCoachName: null,
+      lastCoachNote: cInfo?.lastNote ?? null,
+      alreadyStatus: registeredPlayerIds.has(p.id)
+        ? "registered"
+        : invitedPlayerIds.has(p.id)
+        ? "invited"
+        : null,
+    };
+  });
+
+  const confirmedCount = rows.filter((r) => r.status === "confirmed").length;
+  const inviteEvents: InviteEventOption[] = (upcomingEvents ?? []).map((ev) => ({
+    id: ev.id,
+    title: ev.title,
+    dateLabel: ev.event_date ? formatDateShortIndo(ev.event_date) : "",
+    timeRange: ev.start_time ? ev.start_time.slice(0, 5) : "",
+    venueName: ev.venue_id ? venueById.get(ev.venue_id) ?? "" : "",
+    priceAmount: ev.price_amount ?? 0,
+    remainingSlots:
+      ev.id === event.id && ev.quota != null ? Math.max(0, ev.quota - confirmedCount) : ev.quota,
+    reclubCode: ev.reclub_meet_code ?? null,
+  }));
+
+  return (
+    <EventPesertaTab
+      eventId={event.id}
+      reclubCode={event.reclub_meet_code ?? null}
+      reclubAutoSync={event.reclub_auto_sync ?? false}
+      reclubLastSyncedAt={event.reclub_last_synced_at ?? null}
+      quota={event.quota ?? null}
+      rows={rows}
+      webPlayers={playerList.map((p) => ({
+        id: p.id,
+        name: p.name,
+        reclub_user_id: p.reclub_user_id ?? null,
+      }))}
+      inviteEvents={inviteEvents}
+      inviteCandidates={inviteCandidates}
+    />
+  );
+}
+
+/** "Overview" (the event's own type-specific content) vs "Peserta" vs "Keuangan". */
+function EventSectionNav({ eventId, active }: { eventId: string; active: "overview" | "peserta" | "keuangan" }) {
   const base = "no-underline flex-1 basis-0 sm:flex-none sm:basis-auto rounded-tile min-h-11 px-5 py-2 text-sm font-bold flex items-center justify-center";
   return (
     <nav className="flex gap-1.5 p-1 rounded-card bg-ink-3 w-fit" aria-label="Bagian event">
       <Link href={`/admin/events/${eventId}`} className={`${base} ${active === "overview" ? "bg-volt text-indigo" : "text-snow/85"}`}>
         Overview
+      </Link>
+      <Link href={`/admin/events/${eventId}?view=peserta`} className={`${base} ${active === "peserta" ? "bg-volt text-indigo" : "text-snow/85"}`}>
+        Peserta
       </Link>
       <Link href={`/admin/events/${eventId}?view=keuangan`} className={`${base} ${active === "keuangan" ? "bg-volt text-indigo" : "text-snow/85"}`}>
         Keuangan

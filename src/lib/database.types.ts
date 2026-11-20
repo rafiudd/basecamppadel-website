@@ -271,6 +271,9 @@ export type CompEvent = {
   league_id: string | null;
   league_volume_id: string | null;
   volume_number: number | null;
+  reclub_meet_code?: string | null;
+  reclub_auto_sync?: boolean;
+  reclub_last_synced_at?: string | null;
   created_at: string;
 };
 
@@ -604,6 +607,20 @@ export type CrmLead = {
   updated_at: string;
 };
 
+export type EventInvitation = {
+  id: string;
+  event_id: string;
+  player_id: string | null;
+  reclub_user_id: number | null;
+  name: string;
+  channel: "wa" | "email";
+  destination: string;
+  status: "sent" | "failed";
+  provider_message_id: string | null;
+  error_message: string | null;
+  sent_at: string;
+};
+
 type Insert<T, Required extends keyof T> = Pick<T, Required> & Partial<Omit<T, Required>>;
 
 export type Database = {
@@ -835,6 +852,12 @@ export type Database = {
         Row: CrmLead;
         Insert: Insert<CrmLead, "name">;
         Update: Partial<CrmLead>;
+        Relationships: [];
+      };
+      event_invitations: {
+        Row: EventInvitation;
+        Insert: Insert<EventInvitation, "event_id" | "name" | "channel" | "destination" | "status">;
+        Update: Partial<EventInvitation>;
         Relationships: [];
       };
     };
