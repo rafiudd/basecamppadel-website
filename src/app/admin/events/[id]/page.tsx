@@ -13,6 +13,8 @@ import { MabarDetail } from "@/components/admin/event/mabar/MabarDetail";
 import { KeuanganTab } from "@/components/admin/event/KeuanganTab";
 import { PersiapanTab } from "@/components/admin/event/prep/PersiapanTab";
 import { loadPrepOptions } from "@/app/admin/events/_prep";
+import { loadDuplicateInfo } from "@/app/admin/events/_duplicate";
+import { getParticipantCount } from "@/app/admin/events/_event";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { CompEvent, Court, CourtHourRate } from "@/lib/database.types";
@@ -45,9 +47,12 @@ export default async function EventDetailPage({
     : { data: null };
 
   const venueCourtIds = (courts ?? []).filter((c) => c.venue_id === event.venue_id).map((c) => c.id);
-  const { data: hourRates } = venueCourtIds.length
-    ? await supabase.from("court_hour_rates").select("*").in("court_id", venueCourtIds)
-    : { data: [] };
+  const [{ data: hourRates }, duplicateInfo] = await Promise.all([
+    venueCourtIds.length
+      ? supabase.from("court_hour_rates").select("*").in("court_id", venueCourtIds)
+      : Promise.resolve({ data: [] }),
+    loadDuplicateInfo(supabase, event),
+  ]);
 
   const venue = (venues ?? []).find((v) => v.id === event.venue_id);
   const dateLineStr = [
@@ -73,6 +78,7 @@ export default async function EventDetailPage({
         back={league ? { href: `/admin/liga/${league.id}`, label: league.name } : undefined}
         leagueId={league?.id ?? null}
         hourRates={hourRates ?? []}
+        duplicateInfo={duplicateInfo}
       />
       <EventSectionNav eventId={event.id} active={section} prepLabel={`${prepReady.readyCount}/${prepReady.total}`} />
       <Suspense key={`${section}-${tab ?? "default"}`} fallback={<EventContentSkeleton />}>
@@ -224,25 +230,6 @@ async function AsyncKompetisiContent({
       scoreLog={scoreLog ?? []}
     />
   );
-}
-
-async function getParticipantCount(supabase: any, event: CompEvent): Promise<number> {
-  if (event.type === "kompetisi") {
-    const { count } = await supabase
-      .from("comp_teams")
-      .select("id", { count: "exact", head: true })
-      .eq("event_id", event.id);
-    return count ?? 0;
-  }
-  if (event.gen_event_id) {
-    const { count } = await supabase
-      .from("gen_participants")
-      .select("id", { count: "exact", head: true })
-      .eq("event_id", event.gen_event_id)
-      .eq("active", true);
-    return count ?? 0;
-  }
-  return 0;
 }
 
 type Section = "overview" | "persiapan" | "keuangan";

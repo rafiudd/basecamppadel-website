@@ -27,6 +27,16 @@ export function EditEventModal({
   const [eventDate, setEventDate] = useState(event.event_date ?? "");
   const [startTime, setStartTime] = useState(event.start_time?.slice(0, 5) ?? "");
   const [durationHours, setDurationHours] = useState(String(event.duration_hours || 2));
+  // React resets a form once its action returns, errors included; on an error the form is remounted
+  // (`formKey`) from what was typed (`draft`), so nothing is lost and the venue select can't go blank.
+  const [draft, setDraft] = useState<Draft>({
+    title: event.title,
+    price_amount: event.price_amount ? String(event.price_amount) : "",
+    court_ids: event.court_ids,
+    stream_urls: event.court_stream_urls ?? {},
+    published: event.published,
+  });
+  const [formKey, setFormKey] = useState(0);
   const venueCourts = courts.filter((c) => c.venue_id === venueId);
   // the court checkboxes below are uncontrolled, so this estimate uses the event's saved courts
   // (or every court of the venue, once the venue itself has just been changed) as an approximation
@@ -42,9 +52,14 @@ export function EditEventModal({
   return (
     <Modal title="Edit event" onClose={onClose} width={520}>
       <ActionForm
+        key={formKey}
         action={async (state, fd) => {
           const res = await updateCompetition(state, fd);
           if (!res?.error) onClose();
+          else {
+            setDraft(readDraft(fd));
+            setFormKey((k) => k + 1);
+          }
           return res;
         }}
         successText="Event diperbarui"
@@ -55,7 +70,7 @@ export function EditEventModal({
         <input type="hidden" name="court_ids" value="" />
         <input type="hidden" name="published" value="" />
         <Field label="Nama event">
-          <input name="title" defaultValue={event.title} required className="field" />
+          <input name="title" defaultValue={draft.title} required className="field" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Tanggal">
@@ -70,7 +85,7 @@ export function EditEventModal({
             <input type="number" min={0.5} step={0.5} name="duration_hours" value={durationHours} onChange={(e) => setDurationHours(e.target.value)} className={inputClass} />
           </Field>
           <Field label={`Harga pendaftaran per ${event.type === "mabar" ? "pemain" : "tim"} (Rp)`}>
-            <input type="number" min={0} step={1000} name="price_amount" defaultValue={event.price_amount || ""} placeholder="50000" className={inputClass} />
+            <input type="number" min={0} step={1000} name="price_amount" defaultValue={draft.price_amount} placeholder="50000" className={inputClass} />
           </Field>
         </div>
         {estimate !== null && (
@@ -91,7 +106,7 @@ export function EditEventModal({
             <div className="flex gap-2 flex-wrap">
               {venueCourts.map((c) => (
                 <label key={c.id} className="flex items-center gap-2 rounded-full bg-snow/8 px-3.5 py-2 text-sm font-semibold cursor-pointer has-[:checked]:bg-volt has-[:checked]:text-indigo">
-                  <input type="checkbox" name="court_ids" value={c.id} defaultChecked={event.court_ids.includes(c.id)} className="sr-only" />
+                  <input type="checkbox" name="court_ids" value={c.id} defaultChecked={draft.court_ids.includes(c.id)} className="sr-only" />
                   {courtLabel(c.name)}
                 </label>
               ))}
@@ -105,7 +120,7 @@ export function EditEventModal({
               <Field key={c.id} label={courtLabel(c.name)}>
                 <input
                   name={`stream_url:${c.id}`}
-                  defaultValue={event.court_stream_urls?.[c.id] ?? ""}
+                  defaultValue={draft.stream_urls[c.id] ?? ""}
                   placeholder="https://youtube.com/watch?v=..."
                   className="field"
                 />
@@ -113,7 +128,7 @@ export function EditEventModal({
             ))}
           </div>
         )}
-        <CheckboxField name="published" defaultChecked={event.published}>Tampilkan di halaman Jadwal publik</CheckboxField>
+        <CheckboxField name="published" defaultChecked={draft.published}>Tampilkan di halaman Jadwal publik</CheckboxField>
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className="btn">Batal</button>
           <button type="submit" className="btn btn-coral text-ink">Simpan</button>
@@ -121,4 +136,28 @@ export function EditEventModal({
       </ActionForm>
     </Modal>
   );
+}
+
+type Draft = {
+  title: string;
+  price_amount: string;
+  court_ids: string[];
+  /** court id -> YouTube link */
+  stream_urls: Record<string, string>;
+  published: boolean;
+};
+
+/** The typed values of a submitted form (the hidden empty court/published inputs are skipped). */
+function readDraft(fd: FormData): Draft {
+  const stream_urls: Record<string, string> = {};
+  for (const [key, value] of fd) {
+    if (key.startsWith("stream_url:")) stream_urls[key.slice("stream_url:".length)] = String(value);
+  }
+  return {
+    title: String(fd.get("title") ?? ""),
+    price_amount: String(fd.get("price_amount") ?? ""),
+    court_ids: fd.getAll("court_ids").map(String).filter(Boolean),
+    stream_urls,
+    published: fd.getAll("published").includes("on"),
+  };
 }
