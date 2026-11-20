@@ -184,7 +184,7 @@ export function CrmBoardClient({ cards, upcomingMabar }: Props) {
             pindah otomatis dari data event.
           </p>
         </div>
-        <button type="button" className="btn-primary" onClick={() => setAddLeadOpen(true)}>
+        <button type="button" className="btn btn-volt" onClick={() => setAddLeadOpen(true)}>
           + Tambah lead
         </button>
       </div>
@@ -444,7 +444,7 @@ export function CrmBoardClient({ cards, upcomingMabar }: Props) {
                   />
                   <button
                     type="button"
-                    className="btn-ghost text-xs py-2 px-3 flex-none"
+                    className="btn text-xs py-2 px-3 flex-none"
                     disabled={isPending}
                     onClick={handleSaveWa}
                   >
@@ -485,7 +485,7 @@ export function CrmBoardClient({ cards, upcomingMabar }: Props) {
                   />
                   <button
                     type="submit"
-                    className="btn-ghost text-xs py-2 px-3 flex-none"
+                    className="btn text-xs py-2 px-3 flex-none"
                     disabled={isPending || !noteDraft.trim()}
                   >
                     Catat
@@ -497,7 +497,7 @@ export function CrmBoardClient({ cards, upcomingMabar }: Props) {
               <div className="grid grid-cols-2 gap-2 pt-1 border-t border-snow/10">
                 <button
                   type="button"
-                  className="btn-ghost text-xs py-2.5"
+                  className="btn text-xs py-2.5"
                   disabled={!currentWaValue.trim() || isPending}
                   onClick={openWaModal}
                 >
@@ -506,12 +506,12 @@ export function CrmBoardClient({ cards, upcomingMabar }: Props) {
                 {upcomingMabar ? (
                   <Link
                     href={`/admin/events/${upcomingMabar.id}?view=peserta`}
-                    className="btn-primary text-xs py-2.5 text-center no-underline"
+                    className="btn btn-volt text-xs py-2.5 text-center no-underline"
                   >
                     Undang Mabar {upcomingMabar.dateLabel}
                   </Link>
                 ) : (
-                  <Link href="/admin/events" className="btn-primary text-xs py-2.5 text-center no-underline">
+                  <Link href="/admin/events" className="btn btn-volt text-xs py-2.5 text-center no-underline">
                     Lihat Event
                   </Link>
                 )}
@@ -569,10 +569,10 @@ export function CrmBoardClient({ cards, upcomingMabar }: Props) {
               />
             </div>
             <div className="flex items-center justify-end gap-2 mt-2">
-              <button type="button" className="btn-ghost" onClick={() => setAddLeadOpen(false)}>
+              <button type="button" className="btn" onClick={() => setAddLeadOpen(false)}>
                 Batal
               </button>
-              <button type="submit" className="btn-primary" disabled={isPending || !leadName.trim()}>
+              <button type="submit" className="btn btn-volt" disabled={isPending || !leadName.trim()}>
                 Simpan Lead
               </button>
             </div>
@@ -593,10 +593,10 @@ export function CrmBoardClient({ cards, upcomingMabar }: Props) {
               required
             />
             <div className="flex items-center justify-end gap-2">
-              <button type="button" className="btn-ghost" onClick={() => setWaModalOpen(false)}>
+              <button type="button" className="btn" onClick={() => setWaModalOpen(false)}>
                 Batal
               </button>
-              <button type="submit" className="btn-primary" disabled={isPending || !waMessage.trim()}>
+              <button type="submit" className="btn btn-volt" disabled={isPending || !waMessage.trim()}>
                 {isPending ? "Mengirim…" : "Kirim WA"}
               </button>
             </div>

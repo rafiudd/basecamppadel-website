@@ -215,7 +215,7 @@ export function ReclubPlayersClient({
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            className="btn-ghost"
+            className="btn"
             onClick={() => setBackfillOpen(true)}
             disabled={isPending}
           >
@@ -223,7 +223,7 @@ export function ReclubPlayersClient({
           </button>
           <button
             type="button"
-            className="btn-primary"
+            className="btn btn-volt"
             onClick={handleSyncClub}
             disabled={isPending}
           >
@@ -338,7 +338,7 @@ export function ReclubPlayersClient({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      className="btn-primary text-xs py-1.5 px-3"
+                      className="btn btn-volt text-xs py-1.5 px-3"
                       disabled={isPending}
                       onClick={() => handleLinkPair(pair)}
                     >
@@ -346,7 +346,7 @@ export function ReclubPlayersClient({
                     </button>
                     <button
                       type="button"
-                      className="btn-ghost text-xs py-1.5 px-3"
+                      className="btn text-xs py-1.5 px-3"
                       disabled={isPending}
                       onClick={() => handleDismissPair(pair)}
                     >
@@ -390,7 +390,7 @@ export function ReclubPlayersClient({
           {tab === "new" && filteredRows.length > 0 && (
             <button
               type="button"
-              className="btn-ghost border border-volt/40 text-volt hover:bg-volt/10 text-sm"
+              className="btn border border-volt/40 text-volt hover:bg-volt/10 text-sm"
               disabled={isPending}
               onClick={handlePromoteBulk}
             >
@@ -463,7 +463,7 @@ export function ReclubPlayersClient({
                           {tab === "new" && (
                             <button
                               type="button"
-                              className="btn-ghost border border-volt/35 text-volt hover:bg-volt/10 text-xs py-1.5 px-3"
+                              className="btn border border-volt/35 text-volt hover:bg-volt/10 text-xs py-1.5 px-3"
                               disabled={isPending}
                               onClick={() => handlePromoteOne(r)}
                             >
@@ -482,7 +482,7 @@ export function ReclubPlayersClient({
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
-                                className="btn-primary text-xs py-1 px-2.5"
+                                className="btn btn-volt text-xs py-1 px-2.5"
                                 disabled={isPending}
                                 onClick={() => handleLinkPair(simPair)}
                               >
@@ -490,7 +490,7 @@ export function ReclubPlayersClient({
                               </button>
                               <button
                                 type="button"
-                                className="btn-ghost text-xs py-1 px-2.5"
+                                className="btn text-xs py-1 px-2.5"
                                 disabled={isPending}
                                 onClick={() => handleDismissPair(simPair)}
                               >
@@ -579,7 +579,7 @@ export function ReclubPlayersClient({
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
-                className="btn-ghost"
+                className="btn"
                 onClick={() => setBackfillOpen(false)}
                 disabled={isPending}
               >
@@ -587,7 +587,7 @@ export function ReclubPlayersClient({
               </button>
               <button
                 type="submit"
-                className="btn-primary"
+                className="btn btn-volt"
                 disabled={isPending || !backfillLink.trim()}
               >
                 {busyKey === "backfill" ? "Mengambil…" : "Simpan ke arsip"}

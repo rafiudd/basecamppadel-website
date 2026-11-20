@@ -359,12 +359,12 @@ export function InvitePlayersModal({ events, defaultEventId, players, contextBad
             {channelSummary ? ` · dikirim via ${channelSummary}` : ""}
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" className="btn-ghost" onClick={onClose} disabled={isPending}>
+            <button type="button" className="btn" onClick={onClose} disabled={isPending}>
               Batal
             </button>
             <button
               type="button"
-              className="btn-primary"
+              className="btn btn-volt"
               disabled={isPending || selectedKeys.size === 0 || (!useWa && !useEmail)}
               onClick={handleSend}
             >

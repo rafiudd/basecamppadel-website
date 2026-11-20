@@ -227,7 +227,7 @@ export function EventPesertaTab({
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
-                className="btn-primary text-xs py-2 px-3.5"
+                className="btn btn-volt text-xs py-2 px-3.5"
                 disabled={isPending}
                 onClick={handleSyncNow}
               >
@@ -243,7 +243,7 @@ export function EventPesertaTab({
                 href={reclubMeetUrl(reclubCode)}
                 target="_blank"
                 rel="noreferrer"
-                className="btn-ghost text-xs py-2 px-3 no-underline"
+                className="btn text-xs py-2 px-3 no-underline"
               >
                 Buka di Reclub ↗
               </a>
@@ -273,7 +273,7 @@ export function EventPesertaTab({
                 value={linkInput}
                 onChange={(e) => setLinkInput(e.target.value)}
               />
-              <button type="submit" className="btn-primary text-xs py-2.5 px-4 flex-none" disabled={isPending || !linkInput.trim()}>
+              <button type="submit" className="btn btn-volt text-xs py-2.5 px-4 flex-none" disabled={isPending || !linkInput.trim()}>
                 Hubungkan
               </button>
             </div>
@@ -336,7 +336,7 @@ export function EventPesertaTab({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              className="btn-primary text-xs py-2 px-3.5 bg-coral hover:brightness-110 text-snow"
+              className="btn btn-coral text-xs py-2 px-3.5"
               onClick={() => setInviteOpen(true)}
             >
               Undang peserta
@@ -413,7 +413,7 @@ export function EventPesertaTab({
                             </span>
                             <button
                               type="button"
-                              className="btn-ghost text-[11px] py-0.5 px-2"
+                              className="btn text-[11px] py-0.5 px-2"
                               disabled={isPending}
                               onClick={() => handleResend(r.invitationId!)}
                             >
@@ -466,12 +466,12 @@ export function EventPesertaTab({
               placeholder="Cari nama pemain..."
             />
             <div className="flex items-center justify-end gap-2">
-              <button type="button" className="btn-ghost" onClick={() => setLinkingRow(null)}>
+              <button type="button" className="btn" onClick={() => setLinkingRow(null)}>
                 Batal
               </button>
               <button
                 type="submit"
-                className="btn-primary"
+                className="btn btn-volt"
                 disabled={isPending || !pickedPlayerId}
               >
                 Tautkan

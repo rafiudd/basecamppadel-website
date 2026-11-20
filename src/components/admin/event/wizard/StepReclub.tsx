@@ -219,7 +219,7 @@ export function StepReclub({
                   href={clubUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="btn-ghost text-xs py-2.5 text-center no-underline border border-snow/12"
+                  className="btn text-xs py-2.5 text-center no-underline border border-snow/12"
                 >
                   Buka klub di Reclub ↗
                 </a>
@@ -245,7 +245,7 @@ export function StepReclub({
                     />
                     <button
                       type="button"
-                      className="btn-primary text-xs py-2.5 px-4 flex-none"
+                      className="btn btn-volt text-xs py-2.5 px-4 flex-none"
                       disabled={isChecking || !linkInput.trim()}
                       onClick={handleVerifyLink}
                     >
