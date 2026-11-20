@@ -13,6 +13,8 @@ import { insertTeams, readDetails, slugify } from "./_event";
 import { resetMabarEvent } from "./mabar-actions";
 import { resetCompetition } from "./match-actions";
 import { sendPushToAll } from "@/lib/webpush";
+import { parseReclubMeetCode } from "@/lib/reclub";
+import { syncReclubMeetByCode } from "@/lib/server/reclubSync";
 
 /** Event lifecycle: create (wizard), edit, delete, and the team roster before the schedule exists. */
 
@@ -39,6 +41,28 @@ export async function createCompetition(_: ActionState, fd: FormData): Promise<A
     const supabase = await createClient();
     const { id, volume } =
       str(fd, "event_type") === "mabar" ? { id: await createMabar(supabase, fd), volume: null } : await createKompetisi(supabase, fd);
+
+    // Optional Step 6 (Mirror ke Reclub): attach linked meet code & trigger initial sync
+    const reclubCode = parseReclubMeetCode(str(fd, "reclub_meet_code"));
+    if (reclubCode) {
+      const autoSync = str(fd, "reclub_auto_sync") === "1";
+      let syncedAt: string | null = null;
+      try {
+        await syncReclubMeetByCode(supabase, reclubCode);
+        syncedAt = new Date().toISOString();
+      } catch {
+        // Non-blocking: event stays linked and can be synced from the Peserta tab
+      }
+      await supabase
+        .from("events")
+        .update({
+          reclub_meet_code: reclubCode,
+          reclub_auto_sync: autoSync,
+          ...(syncedAt ? { reclub_last_synced_at: syncedAt } : {}),
+        })
+        .eq("id", id);
+    }
+
     revalidateEvent(id);
 
     // Fire-and-forget: push notification to all subscribers about new event

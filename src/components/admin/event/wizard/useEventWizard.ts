@@ -11,7 +11,13 @@ import type { ReclubImportResult } from "@/components/admin/ReclubImportModal";
 import { placeInPairs } from "@/lib/reclub";
 import { EMPTY_PREP, type EventPrep } from "@/lib/eventPrep";
 
-export type Step = 1 | 2 | 3 | 4 | 5;
+export type Step = 1 | 2 | 3 | 4 | 5 | 6;
+export type ReclubMirrorPreview = {
+  code: string;
+  name: string;
+  dateLabel: string;
+  confirmedCount: number;
+};
 export type TeamSlot = { p1: string; p2: string; group: string; team?: string | null };
 export type PresetSummary = { id: string; name: string };
 export type InitialLeagueContext = {
@@ -62,6 +68,11 @@ export function useEventWizard({
   const [step, setStep] = useState<Step>(1);
   /** Step 5 (Persiapan) is optional: an event can be created with nothing prepared yet. */
   const [prep, setPrep] = useState<EventPrep>(EMPTY_PREP);
+  /** Step 6 (Mirror ke Reclub) is optional: admin can link now or skip for later. */
+  const [reclubActive, setReclubActive] = useState(true);
+  const [reclubPreview, setReclubPreview] = useState<ReclubMirrorPreview | null>(null);
+  const [reclubAutoSync, setReclubAutoSync] = useState(true);
+  const [reclubSkip, setReclubSkip] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [type, setType] = useState<EventType | null>(initialLeague?.leagueId ? "kompetisi" : null);
   const isMabar = type === "mabar";
@@ -193,6 +204,13 @@ export function useEventWizard({
     setDurationHours(String(meet.durationHours));
     if (!priceAmount && meet.feeAmount) setPriceAmount(String(meet.feeAmount));
     if (!quota && meet.quota) setQuota(String(meet.quota));
+    setReclubPreview({
+      code: meet.code,
+      name: meet.name,
+      dateLabel: meet.date,
+      confirmedCount: imported.length,
+    });
+    setReclubSkip(false);
 
     if (!usesPairs) {
       const ids = imported.map((p) => p.playerId);
@@ -348,6 +366,17 @@ export function useEventWizard({
     },
     prep,
     setPrep,
+    reclub: {
+      active: reclubActive,
+      setActive: setReclubActive,
+      code: reclubPreview?.code ?? "",
+      preview: reclubPreview,
+      setLinked: setReclubPreview,
+      autoSync: reclubAutoSync,
+      setAutoSync: setReclubAutoSync,
+      skip: reclubSkip,
+      setSkip: setReclubSkip,
+    },
     nameOf,
     courtName,
     players,
