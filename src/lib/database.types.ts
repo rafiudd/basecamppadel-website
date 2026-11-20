@@ -3,6 +3,7 @@
 
 import type { FinalStage, KoStage, Stage } from "@/lib/competition";
 import type { PhotoSource, PlayDuration, SelfLevel } from "@/lib/accountRules";
+import type { EventPrep } from "@/lib/eventPrep";
 
 export type Gender = "M" | "F";
 export type Serve = "A" | "B";
@@ -274,6 +275,8 @@ export type CompEvent = {
   reclub_meet_code?: string | null;
   reclub_auto_sync?: boolean;
   reclub_last_synced_at?: string | null;
+  /** Persiapan (venue, coach, equipment); absent on events made before it existed — read via normalizePrep. */
+  prep?: EventPrep | null;
   created_at: string;
 };
 
@@ -383,6 +386,8 @@ export type Coach = {
   instagram: string;
   bio: string;
   photo_url: string | null;
+  /** Coaching fee per hour, Rp; 0 = not set */
+  rate_per_hour: number;
   created_at: string;
 };
 

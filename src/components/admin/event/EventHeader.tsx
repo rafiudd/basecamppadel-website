@@ -5,11 +5,13 @@ import { useState } from "react";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { BackLink } from "@/components/ui/PageHeader";
 import { EventTypeBadge, LeagueBadge } from "@/components/ui/Badge";
-import { EditIcon, LinkIcon, PlayIcon, ResetIcon } from "@/components/ui/icons";
+import { CopyIcon, EditIcon, LinkIcon, PlayIcon, ResetIcon } from "@/components/ui/icons";
 import { resetEvent } from "@/app/admin/events/actions";
 import type { CompEvent, Court, Venue, CourtHourRate } from "@/lib/database.types";
 import { ObsPopover } from "./ObsLinks";
 import { EditEventModal } from "./EditEventModal";
+import { DuplicateEventModal } from "./DuplicateEventModal";
+import type { DuplicateInfo } from "@/lib/eventDuplicate";
 
 const squareBtn = "w-11 h-11 rounded-tile flex items-center justify-center border-none p-0";
 
@@ -23,6 +25,7 @@ export function EventHeader({
   back = { href: "/admin/events", label: "Event" },
   leagueId = null,
   hourRates,
+  duplicateInfo,
 }: {
   event: CompEvent;
   dateLine: string;
@@ -34,9 +37,11 @@ export function EventHeader({
   /** League this event is a volume of. */
   leagueId?: string | null;
   hourRates: CourtHourRate[];
+  duplicateInfo: DuplicateInfo;
 }) {
   const [obsOpen, setObsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
   return (
     <div className="relative">
       <div className="flex items-start justify-between gap-3">
@@ -55,6 +60,10 @@ export function EventHeader({
           </div>
         </div>
         <div className="flex items-center gap-2 flex-none mt-6.5">
+          <button type="button" onClick={() => setDuplicateOpen(true)} title="Duplikat event" className="h-11 rounded-tile flex items-center gap-2 border-none px-3.5 bg-snow/12 text-snow text-sm font-semibold">
+            <CopyIcon />
+            <span className="max-sm:sr-only">Duplikat</span>
+          </button>
           <button type="button" onClick={() => setEditOpen(true)} aria-label="Edit event" title="Edit event" className={`${squareBtn} bg-snow/12 text-snow`}>
             <EditIcon />
           </button>
@@ -79,6 +88,7 @@ export function EventHeader({
         </div>
       </div>
       {obsOpen && <ObsPopover slug={event.slug} courts={courts.filter((c) => event.court_ids.includes(c.id))} onClose={() => setObsOpen(false)} />}
+      {duplicateOpen && <DuplicateEventModal event={event} venues={venues} courts={courts} info={duplicateInfo} onClose={() => setDuplicateOpen(false)} />}
       {editOpen && <EditEventModal event={event} venues={venues} courts={courts} hourRates={hourRates} onClose={() => setEditOpen(false)} />}
     </div>
   );

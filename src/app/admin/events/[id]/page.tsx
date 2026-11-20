@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loadCompetition, type CompetitionData } from "@/lib/compData";
 import { loadMabarRounds } from "@/lib/mabar";
 import { formatDateShortIndo, formatSessionDay } from "@/lib/format";
+import { normalizePrep, prepContext, prepStatus, type PrepContext } from "@/lib/eventPrep";
 import { EventHeader } from "@/components/admin/event/EventHeader";
 import { EventRealtime } from "@/components/admin/event/EventRealtime";
 import { KompetisiTabs, validCompTab, type CompTab } from "@/components/admin/event/kompetisi/KompetisiTabs";
@@ -16,6 +17,10 @@ import { pinLabelForLevel } from "@/lib/crm";
 import { daysBetweenDates } from "@/lib/reclubArchive";
 import { nextPinLevel, type PlayerLevelName } from "@/lib/pinJourney";
 import { LEVEL_PIN } from "@/lib/coaching";
+import { PersiapanTab } from "@/components/admin/event/prep/PersiapanTab";
+import { loadPrepOptions } from "@/app/admin/events/_prep";
+import { loadDuplicateInfo } from "@/app/admin/events/_duplicate";
+import { getParticipantCount } from "@/app/admin/events/_event";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { CompEvent, Court, CourtHourRate } from "@/lib/database.types";
@@ -48,9 +53,12 @@ export default async function EventDetailPage({
     : { data: null };
 
   const venueCourtIds = (courts ?? []).filter((c) => c.venue_id === event.venue_id).map((c) => c.id);
-  const { data: hourRates } = venueCourtIds.length
-    ? await supabase.from("court_hour_rates").select("*").in("court_id", venueCourtIds)
-    : { data: [] };
+  const [{ data: hourRates }, duplicateInfo] = await Promise.all([
+    venueCourtIds.length
+      ? supabase.from("court_hour_rates").select("*").in("court_id", venueCourtIds)
+      : Promise.resolve({ data: [] }),
+    loadDuplicateInfo(supabase, event),
+  ]);
 
   const venue = (venues ?? []).find((v) => v.id === event.venue_id);
   const dateLineStr = [
@@ -61,9 +69,9 @@ export default async function EventDetailPage({
     .filter(Boolean)
     .join(" · ");
 
-  const showKeuangan = view === "keuangan";
-  const showPeserta = view === "peserta";
-  const activeSection = showKeuangan ? "keuangan" : showPeserta ? "peserta" : "overview";
+  const section: Section =
+    view === "keuangan" || view === "persiapan" || view === "peserta" ? view : "overview";
+  const prepReady = prepStatus(normalizePrep(event.prep));
 
   return (
     <div className="flex flex-col gap-5">
@@ -77,16 +85,31 @@ export default async function EventDetailPage({
         back={league ? { href: `/admin/liga/${league.id}`, label: league.name } : undefined}
         leagueId={league?.id ?? null}
         hourRates={hourRates ?? []}
+        duplicateInfo={duplicateInfo}
       />
-      <EventSectionNav eventId={event.id} active={activeSection} />
-      <Suspense key={`${view ?? "overview"}-${tab ?? "default"}`} fallback={<EventContentSkeleton />}>
-        {showKeuangan ? (
+      <EventSectionNav eventId={event.id} active={section} prepLabel={`${prepReady.readyCount}/${prepReady.total}`} />
+      <Suspense key={`${section}-${tab ?? "default"}`} fallback={<EventContentSkeleton />}>
+        {section === "persiapan" ? (
+          <AsyncPersiapanContent
+            event={event}
+            venueName={venue?.name ?? null}
+            context={prepContext({
+              venueId: event.venue_id,
+              venueName: venue?.name ?? null,
+              courts: (courts ?? []).filter((c) => event.court_ids.includes(c.id)),
+              hourRates: hourRates ?? [],
+              eventDate: event.event_date,
+              startTime: event.start_time,
+              durationHours: event.duration_hours,
+            })}
+          />
+        ) : section === "keuangan" ? (
           <AsyncKeuanganContent
             event={event}
             allCourts={courts ?? []}
             hourRates={hourRates ?? []}
           />
-        ) : showPeserta ? (
+        ) : section === "peserta" ? (
           <AsyncPesertaContent event={event} venues={venues ?? []} />
         ) : event.type === "mabar" ? (
           <AsyncMabarContent event={event} />
@@ -122,6 +145,36 @@ async function AsyncKeuanganContent({
       hourRates={hourRates}
       transactions={transactions ?? []}
       participantCount={participantCount}
+    />
+  );
+}
+
+/** Streaming tab content: Persiapan */
+async function AsyncPersiapanContent({
+  event,
+  context,
+  venueName,
+}: {
+  event: CompEvent;
+  context: PrepContext;
+  venueName: string | null;
+}) {
+  const supabase = await createClient();
+  const prep = normalizePrep(event.prep);
+  // an inactive coach stays listed when this event already uses them
+  const { coaches, picOptions } = await loadPrepOptions(supabase, prep.coach_id);
+  return (
+    <PersiapanTab
+      key={JSON.stringify(prep)}
+      eventId={event.id}
+      eventTitle={event.title}
+      eventDate={event.event_date}
+      startTime={event.start_time}
+      venueName={venueName}
+      saved={prep}
+      coaches={coaches}
+      picOptions={picOptions}
+      context={context}
     />
   );
 }
@@ -188,24 +241,7 @@ async function AsyncKompetisiContent({
   );
 }
 
-async function getParticipantCount(supabase: any, event: CompEvent): Promise<number> {
-  if (event.type === "kompetisi") {
-    const { count } = await supabase
-      .from("comp_teams")
-      .select("id", { count: "exact", head: true })
-      .eq("event_id", event.id);
-    return count ?? 0;
-  }
-  if (event.gen_event_id) {
-    const { count } = await supabase
-      .from("gen_participants")
-      .select("id", { count: "exact", head: true })
-      .eq("event_id", event.gen_event_id)
-      .eq("active", true);
-    return count ?? 0;
-  }
-  return 0;
-}
+type Section = "overview" | "peserta" | "persiapan" | "keuangan";
 
 /** Streaming tab content: Peserta (Reclub + Web + Undangan) */
 async function AsyncPesertaContent({
@@ -422,20 +458,23 @@ async function AsyncPesertaContent({
   );
 }
 
-/** "Overview" (the event's own type-specific content) vs "Peserta" vs "Keuangan". */
-function EventSectionNav({ eventId, active }: { eventId: string; active: "overview" | "peserta" | "keuangan" }) {
-  const base = "no-underline flex-1 basis-0 sm:flex-none sm:basis-auto rounded-tile min-h-11 px-5 py-2 text-sm font-bold flex items-center justify-center";
+/** Event sections: Overview (the type-specific content), Peserta (Reclub + Web + Undangan), Persiapan (venue, coach, equipment), Keuangan (budget). */
+function EventSectionNav({ eventId, active, prepLabel }: { eventId: string; active: Section; prepLabel: string }) {
+  const base = "no-underline flex-1 basis-0 sm:flex-none sm:basis-auto rounded-tile min-h-11 px-4 sm:px-5 py-2 text-sm font-bold flex items-center justify-center gap-1.5";
+  const items: { id: Section; label: string; href: string; extra?: string }[] = [
+    { id: "overview", label: "Overview", href: `/admin/events/${eventId}` },
+    { id: "peserta", label: "Peserta", href: `/admin/events/${eventId}?view=peserta` },
+    { id: "persiapan", label: "Persiapan", href: `/admin/events/${eventId}?view=persiapan`, extra: prepLabel },
+    { id: "keuangan", label: "Keuangan", href: `/admin/events/${eventId}?view=keuangan` },
+  ];
   return (
-    <nav className="flex gap-1.5 p-1 rounded-card bg-ink-3 w-fit" aria-label="Bagian event">
-      <Link href={`/admin/events/${eventId}`} className={`${base} ${active === "overview" ? "bg-volt text-indigo" : "text-snow/85"}`}>
-        Overview
-      </Link>
-      <Link href={`/admin/events/${eventId}?view=peserta`} className={`${base} ${active === "peserta" ? "bg-volt text-indigo" : "text-snow/85"}`}>
-        Peserta
-      </Link>
-      <Link href={`/admin/events/${eventId}?view=keuangan`} className={`${base} ${active === "keuangan" ? "bg-volt text-indigo" : "text-snow/85"}`}>
-        Keuangan
-      </Link>
+    <nav className="flex gap-1.5 p-1 rounded-card bg-ink-3 w-full sm:w-fit" aria-label="Bagian event">
+      {items.map((it) => (
+        <Link key={it.id} href={it.href} aria-current={active === it.id ? "page" : undefined} className={`${base} ${active === it.id ? "bg-volt text-indigo" : "text-snow/85"}`}>
+          {it.label}
+          {it.extra && <span className="text-xs font-semibold opacity-70">{it.extra}</span>}
+        </Link>
+      ))}
     </nav>
   );
 }

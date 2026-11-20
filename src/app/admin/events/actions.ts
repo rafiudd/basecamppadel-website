@@ -7,45 +7,18 @@ import { groupLabel, planFormat, splitIntoGroups } from "@/lib/competition";
 import type { CompEvent, GenFormat, ScoreMode } from "@/lib/database.types";
 import type { ActionState } from "@/lib/actionState";
 import { isAmericanoFormat, isFixedFormat, presetPoints } from "@/lib/events";
-import { assertEditableRoster, friendly, guard, guardResult, int, load, revalidateEvent, str, type Supa } from "./_shared";
+import { assertEditableRoster, guard, guardResult, int, load, revalidateEvent, str, type Supa } from "./_shared";
+import { readPostedPrep } from "./_prep";
+import { insertTeams, readDetails, slugify } from "./_event";
 import { resetMabarEvent } from "./mabar-actions";
 import { resetCompetition } from "./match-actions";
 import { sendPushToAll } from "@/lib/webpush";
 
 /** Event lifecycle: create (wizard), edit, delete, and the team roster before the schedule exists. */
 
-function slugify(s: string) {
-  const base = s
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
-  return `${base || "event"}-${Math.random().toString(36).slice(2, 6)}`;
-}
-
-/** Event detail fields present in the form (an edit form may send only some of them). */
-function readDetails(fd: FormData) {
-  const all = {
-    title: () => str(fd, "title") || "Event",
-    description: () => str(fd, "description"),
-    event_date: () => str(fd, "event_date") || null,
-    start_time: () => str(fd, "start_time") || null,
-    venue_id: () => str(fd, "venue_id") || null,
-    court_ids: () => fd.getAll("court_ids").map(String).filter(Boolean),
-    price: () => str(fd, "price"),
-    price_amount: () => Math.max(0, Number(str(fd, "price_amount")) || 0),
-    duration_hours: () => Math.max(0.5, Number(str(fd, "duration_hours")) || 2),
-    whatsapp_url: () => str(fd, "whatsapp_url") || null,
-    match_minutes: () => Math.max(5, int(fd, "match_minutes", 20)),
-    published: () => fd.getAll("published").includes("on"),
-  };
-  // an unchecked checkbox sends nothing, so forms mark these two with an empty hidden input
-  return Object.fromEntries(
-    Object.entries(all)
-      .filter(([k]) => fd.has(k) || k === "title")
-      .map(([k, read]) => [k, read()]),
-  ) as Partial<{ [K in keyof typeof all]: ReturnType<(typeof all)[K]> }> & { title: string };
+/** The wizard's Persiapan step, read before anything is written so a bad value fails the whole create. */
+async function readWizardPrep(supabase: Supa, fd: FormData) {
+  return fd.has("prep") ? { prep: await readPostedPrep(supabase, fd, null) } : {};
 }
 
 /** Points come from the chosen preset (copied onto the event so later preset edits don't change it). */
@@ -93,12 +66,14 @@ async function createKompetisi(supabase: Supa, fd: FormData) {
   if (filled.length > numTeams) throw new Error(`Jumlah tim (${filled.length}) melebihi format (${numTeams}).`);
 
   const details = readDetails(fd);
+  const prep = await readWizardPrep(supabase, fd);
   const volume = await readLeagueVolume(supabase, fd);
 
   const { data: event, error } = await supabase
     .from("events")
     .insert({
       ...details,
+      ...prep,
       ...(await readPreset(supabase, fd)),
       slug: slugify(details.title),
       type: "kompetisi",
@@ -179,6 +154,7 @@ async function createMabar(supabase: Supa, fd: FormData) {
   if (quota && playerIds.length > quota) throw new Error(`Peserta (${playerIds.length}) melebihi kuota (${quota}).`);
 
   const details = readDetails(fd);
+  const prep = await readWizardPrep(supabase, fd);
   const { data: gen, error: genErr } = await supabase
     .from("gen_events")
     .insert({ title: details.title, format, court_ids: details.court_ids ?? [] })
@@ -201,6 +177,7 @@ async function createMabar(supabase: Supa, fd: FormData) {
     .from("events")
     .insert({
       ...details,
+      ...prep,
       ...(await readPreset(supabase, fd)),
       slug: slugify(details.title),
       type: "mabar",
@@ -222,28 +199,6 @@ async function createMabar(supabase: Supa, fd: FormData) {
     throw new Error(error.message);
   }
   return event.id;
-}
-
-async function insertTeams(supabase: Supa, eventId: string, teams: { p1: string; p2: string; group?: string | null }[]) {
-  if (!teams.length) return;
-  const { data: players } = await supabase.from("players").select("id, name").in("id", teams.flatMap((t) => [t.p1, t.p2]));
-  const name = (id: string) => players?.find((p) => p.id === id)?.name ?? "?";
-  for (const t of teams) {
-    const { data: team, error } = await supabase
-      .from("comp_teams")
-      .insert({ event_id: eventId, name: `${name(t.p1)} / ${name(t.p2)}`, group_label: t.group || null })
-      .select("id")
-      .single();
-    if (error) throw new Error(error.message);
-    const { error: linkErr } = await supabase.from("comp_team_players").insert([
-      { team_id: team.id, event_id: eventId, player_id: t.p1, slot: 1 },
-      { team_id: team.id, event_id: eventId, player_id: t.p2, slot: 2 },
-    ]);
-    if (linkErr) {
-      await supabase.from("comp_teams").delete().eq("id", team.id);
-      throw new Error(friendly(linkErr.message));
-    }
-  }
 }
 
 /** `stream_url:<courtId>` inputs (edit-event modal only) -> { [courtId]: url }, empty ones included. */
