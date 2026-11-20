@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { guard, guardResult, str } from "@/lib/server/action";
 import type { ActionState } from "@/lib/actionState";
 import { fetchReclubClubMeets, fetchReclubMeet, importReclubAvatar } from "@/lib/server/reclub";
+import { syncReclubClub, syncReclubMeetByCode } from "@/lib/server/reclubSync";
 import { matchReclubPlayers, type ReclubMatch, type ReclubParticipant } from "@/lib/reclub";
 import type { Gender, Player } from "@/lib/database.types";
 
@@ -141,5 +142,150 @@ export async function unlinkPlayerReclub(_: ActionState, fd: FormData): Promise<
     const { error } = await supabase.from("players").update(NO_RECLUB).eq("id", playerId);
     if (error) throw new Error(error.message);
     revalidatePath("/admin/players");
+    revalidatePath("/admin/reclub");
+  });
+}
+
+// ---------------------------------------------------------------- /admin/reclub archive & dedup
+
+/** Syncs all upcoming meets of Basecamp Padel's Reclub club into MongoDB. */
+export async function syncReclubClubAction() {
+  return guardResult(async () => {
+    await requireAdmin();
+    const supabase = await createClient();
+    const result = await syncReclubClub(supabase);
+    revalidatePath("/admin/reclub");
+    return result;
+  });
+}
+
+/** Backfills a single (past or upcoming) Reclub meet by link or code into the archive. */
+export async function backfillReclubMeetAction(link: string) {
+  return guardResult(async () => {
+    await requireAdmin();
+    const supabase = await createClient();
+    const res = await syncReclubMeetByCode(supabase, link);
+    revalidatePath("/admin/reclub");
+    return {
+      code: res.meet.code,
+      name: res.meet.name,
+      date: res.meet.date,
+      participantCount: res.participantCount,
+      confirmedCount: res.confirmedCount,
+    };
+  });
+}
+
+/** Links an archived Reclub user to an existing web player ("Orang yang sama"). */
+export async function linkReclubToPlayerAction(input: {
+  reclubUserId: number;
+  playerId: string;
+  reclubName?: string;
+  reclubUsername?: string;
+}) {
+  return guardResult(async () => {
+    await requireAdmin();
+    const supabase = await createClient();
+    const { data: target, error: targetErr } = await supabase
+      .from("players")
+      .select("id, name, reclub_user_id, photo_url")
+      .eq("id", input.playerId)
+      .maybeSingle();
+    if (targetErr) throw new Error(targetErr.message);
+    if (!target) throw new Error("Pemain tidak ditemukan.");
+    if (target.reclub_user_id != null && target.reclub_user_id !== input.reclubUserId) {
+      throw new Error(`${target.name} sudah tertaut ke akun Reclub lain.`);
+    }
+
+    const photo = !target.photo_url ? await importReclubAvatar(input.reclubUserId) : null;
+
+    // Free this Reclub user from any old player before linking
+    const { error: unlinkErr } = await supabase
+      .from("players")
+      .update(NO_RECLUB)
+      .eq("reclub_user_id", input.reclubUserId);
+    if (unlinkErr) throw new Error(unlinkErr.message);
+
+    const { error: updErr } = await supabase
+      .from("players")
+      .update({
+        reclub_user_id: input.reclubUserId,
+        reclub_name: input.reclubName?.trim().slice(0, 100) || null,
+        reclub_username: input.reclubUsername?.trim().slice(0, 100) || null,
+        ...(photo ? { photo_url: photo } : {}),
+      })
+      .eq("id", input.playerId);
+    if (updErr) throw new Error(updErr.message);
+
+    revalidatePath("/admin/reclub");
+    revalidatePath("/admin/players");
+    return { linked: true };
+  });
+}
+
+/** Marks a suggested Reclub–web pair as different people ("Beda orang"). */
+export async function dismissReclubMatchAction(reclubUserId: number, playerId: string) {
+  return guardResult(async () => {
+    await requireAdmin();
+    const supabase = await createClient();
+    const { error } = await supabase
+      .from("reclub_match_dismissals")
+      .upsert(
+        { reclub_user_id: reclubUserId, player_id: playerId },
+        { onConflict: "reclub_user_id, player_id" },
+      );
+    if (error) throw new Error(error.message);
+    revalidatePath("/admin/reclub");
+    return { dismissed: true };
+  });
+}
+
+/**
+ * Promotes one or more unlinked Reclub users into `players` ("Jadikan pemain + CRM" / bulk).
+ * Skips any Reclub user already linked to a player.
+ */
+export async function promoteReclubUsersToPlayersAction(
+  users: { reclubUserId: number; name: string; username: string; gender: Gender | null }[],
+) {
+  return guardResult(async () => {
+    await requireAdmin();
+    if (!users.length) return { createdCount: 0 };
+    const supabase = await createClient();
+
+    const ids = [...new Set(users.map((u) => u.reclubUserId))];
+    const { data: existing, error: exErr } = await supabase
+      .from("players")
+      .select("reclub_user_id")
+      .in("reclub_user_id", ids);
+    if (exErr) throw new Error(exErr.message);
+    const alreadyLinked = new Set((existing ?? []).map((p) => p.reclub_user_id));
+
+    const toCreate = users.filter((u) => !alreadyLinked.has(u.reclubUserId));
+    if (!toCreate.length) return { createdCount: 0 };
+
+    // Import avatars in small batches so bulk promote stays fast and reliable
+    const photos: (string | null)[] = [];
+    for (let i = 0; i < toCreate.length; i += 5) {
+      const chunk = toCreate.slice(i, i + 5);
+      const res = await Promise.all(chunk.map((u) => importReclubAvatar(u.reclubUserId)));
+      photos.push(...res);
+    }
+
+    const rows = toCreate.map((u, i) => ({
+      id: crypto.randomUUID(),
+      name: (u.name || `Reclub #${u.reclubUserId}`).trim().slice(0, 100),
+      gender: (u.gender === "F" ? "F" : "M") as Gender,
+      reclub_user_id: u.reclubUserId,
+      reclub_name: u.name?.trim().slice(0, 100) || null,
+      reclub_username: u.username?.trim().slice(0, 100) || null,
+      photo_url: photos[i] ?? null,
+    }));
+
+    const { error: insErr } = await supabase.from("players").insert(rows);
+    if (insErr) throw new Error(insErr.message);
+
+    revalidatePath("/admin/reclub");
+    revalidatePath("/admin/players");
+    return { createdCount: rows.length };
   });
 }

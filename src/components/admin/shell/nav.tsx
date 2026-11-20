@@ -30,6 +30,8 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     label: "User",
     items: [
       { href: "/admin/players", label: "Player", icon: <PeopleIcon /> },
+      { href: "/admin/reclub", label: "Reclub", icon: <PeopleIcon /> },
+      { href: "/admin/crm", label: "CRM", icon: <ChartIcon /> },
       { href: "/admin/users/coach", label: "Coach", icon: <CoachingIcon /> },
       { href: "/admin/users/scorekeeper", label: "Score Keeper", icon: <ChartIcon /> },
       { href: "/admin/users/admin", label: "Admin", icon: <UserIcon /> },

@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { NewEventWizard } from "@/components/admin/event/wizard/NewEventWizard";
 import { loadPrepOptions } from "@/app/admin/events/_prep";
+import { RECLUB_CLUB_SLUG } from "@/lib/server/reclub";
 
 export default async function NewEventPage({
   searchParams,
@@ -33,6 +34,7 @@ export default async function NewEventPage({
       hourRates={hourRates ?? []}
       picOptions={prepOptions.picOptions}
       coaches={prepOptions.coaches}
+      reclubClubSlug={RECLUB_CLUB_SLUG}
       initialLeague={{
         leagueId: sp.league_id,
         volumeId: sp.volume_id,

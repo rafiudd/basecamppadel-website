@@ -10,6 +10,7 @@ import { StepType } from "./StepType";
 import { StepFormat } from "./StepFormat";
 import { StepPeserta } from "./StepPeserta";
 import { StepDetail } from "./StepDetail";
+import { StepReclub } from "./StepReclub";
 import { ErrorText } from "./StepFormat";
 import { StepSection } from "./parts";
 import { PrepFields } from "@/components/admin/event/prep/PrepFields";
@@ -22,11 +23,12 @@ const STEPS: { n: Step; label: string }[] = [
   { n: 3, label: "Peserta" },
   { n: 4, label: "Detail & poin" },
   { n: 5, label: "Persiapan" },
+  { n: 6, label: "Reclub" },
 ];
 
 /**
- * Buat Event: Tipe → Format → Peserta → Detail & poin → Persiapan, in order (no skipping ahead).
- * Steps 4–5 share one form (step 4 stays mounted, hidden, on step 5); steps 1–3 post as hidden fields.
+ * Buat Event: Tipe → Format → Peserta → Detail & poin → Persiapan → Reclub, in order (no skipping ahead).
+ * Steps 4–6 share one form (step 4 stays mounted, hidden, on steps 5–6); steps 1–3 post as hidden fields.
  */
 export function NewEventWizard({
   players,
@@ -36,6 +38,7 @@ export function NewEventWizard({
   hourRates,
   coaches,
   picOptions,
+  reclubClubSlug = "basecamp-padel-vyjn0v",
   initialLeague,
 }: {
   players: PlayerSummary[];
@@ -45,6 +48,7 @@ export function NewEventWizard({
   hourRates: CourtHourRate[];
   coaches: CoachOption[];
   picOptions: string[];
+  reclubClubSlug?: string;
   initialLeague?: import("./useEventWizard").InitialLeagueContext;
 }) {
   const w = useEventWizard({ players, courts, initialLeague });
@@ -77,7 +81,7 @@ export function NewEventWizard({
         // the final submit is blocked while step 4 is incomplete.
         <div
           onSubmitCapture={(e) => {
-            if (w.step === 4) {
+            if (w.step === 4 || w.step === 5) {
               e.preventDefault();
               w.next();
             } else if (!w.canSubmit()) e.preventDefault();
@@ -85,19 +89,23 @@ export function NewEventWizard({
         >
           <ActionForm action={createCompetition} successText="Event dibuat" className="flex flex-col gap-5">
             <EarlierStepsFields w={w} initialLeague={initialLeague} />
+            <input type="hidden" name="prep" value={JSON.stringify(w.prep)} />
             <div hidden={w.step !== 4}>
               <StepDetail w={w} venues={venues} presets={presets} hourRates={hourRates} />
             </div>
             {w.step === 5 && (
               <StepPersiapan w={w} coaches={coaches} picOptions={picOptions} venues={venues} hourRates={hourRates} />
             )}
+            {w.step === 6 && (
+              <StepReclub w={w} venues={venues} coaches={coaches} clubSlug={reclubClubSlug} />
+            )}
             <StepErrors messages={w.stepErrors} />
             <div className="flex justify-between gap-2">
               {back}
               {/* Distinct keys: reusing one <button> would flip it to type="submit" while the "Lanjut"
                   click is still being handled, and that same click would then create the event. */}
-              {w.step === 4 ? (
-                <button key="next" type="button" onClick={w.next} className="btn btn-volt min-h-11">Lanjut →</button>
+              {w.step < 6 ? (
+                <button key={`next-${w.step}`} type="button" onClick={w.next} className="btn btn-volt min-h-11">Lanjut →</button>
               ) : (
                 <button key="submit" type="submit" className="btn btn-coral text-ink min-h-11">Buat Event</button>
               )}
@@ -247,7 +255,6 @@ function StepPersiapan({
           )
         }
       />
-      <input type="hidden" name="prep" value={JSON.stringify(w.prep)} />
     </StepSection>
   );
 }

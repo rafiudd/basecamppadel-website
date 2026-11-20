@@ -272,6 +272,9 @@ export type CompEvent = {
   league_id: string | null;
   league_volume_id: string | null;
   volume_number: number | null;
+  reclub_meet_code?: string | null;
+  reclub_auto_sync?: boolean;
+  reclub_last_synced_at?: string | null;
   /** Persiapan (venue, coach, equipment); absent on events made before it existed — read via normalizePrep. */
   prep?: EventPrep | null;
   created_at: string;
@@ -535,6 +538,94 @@ export type ClassReview = {
   created_at: string;
 };
 
+export type ReclubMeetArchive = {
+  id: string;
+  code: string;
+  url: string;
+  name: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:MM
+  duration_hours: number;
+  fee_amount: number;
+  quota: number | null;
+  venue_name: string;
+  club_slug: string | null;
+  is_past: boolean;
+  confirmed_count: number;
+  waitlist_count: number;
+  invited_count: number;
+  request_count: number;
+  last_synced_at: string;
+  created_at: string;
+};
+
+export type ReclubParticipantStatus = "confirmed" | "waitlisted" | "invited" | "requested" | "maybe" | "other";
+
+export type ReclubMeetParticipant = {
+  id: string;
+  meet_code: string;
+  meet_date: string; // YYYY-MM-DD
+  meet_time: string; // HH:MM
+  meet_name: string;
+  venue_name: string;
+  reclub_user_id: number;
+  name: string;
+  username: string;
+  gender: Gender | null;
+  image_url: string | null;
+  status: ReclubParticipantStatus;
+  is_host: boolean;
+  team: string | null;
+  synced_at: string;
+};
+
+export type ReclubMatchDismissal = {
+  id: string;
+  reclub_user_id: number;
+  player_id: string;
+  created_at: string;
+};
+
+export type CrmActivityType = "wa_sent" | "email_sent" | "invited" | "note";
+
+export type CrmActivity = {
+  id: string;
+  player_id: string | null;
+  reclub_user_id: number | null;
+  type: CrmActivityType;
+  summary: string;
+  actor_name: string | null;
+  meta: Record<string, unknown> | null;
+  created_at: string;
+};
+
+export type CrmLead = {
+  id: string;
+  reclub_user_id: number | null;
+  player_id: string | null;
+  name: string;
+  gender: Gender | null;
+  whatsapp: string | null;
+  email: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type EventInvitation = {
+  id: string;
+  event_id: string;
+  player_id: string | null;
+  reclub_user_id: number | null;
+  name: string;
+  channel: "wa" | "email";
+  destination: string;
+  status: "sent" | "failed";
+  provider_message_id: string | null;
+  error_message: string | null;
+  sent_at: string;
+};
+
 type Insert<T, Required extends keyof T> = Pick<T, Required> & Partial<Omit<T, Required>>;
 
 export type Database = {
@@ -736,6 +827,42 @@ export type Database = {
         Row: EventTransaction;
         Insert: Insert<EventTransaction, "event_id" | "type" | "label">;
         Update: Partial<EventTransaction>;
+        Relationships: [];
+      };
+      reclub_meets: {
+        Row: ReclubMeetArchive;
+        Insert: Insert<ReclubMeetArchive, "code" | "url" | "name" | "date" | "time">;
+        Update: Partial<ReclubMeetArchive>;
+        Relationships: [];
+      };
+      reclub_meet_participants: {
+        Row: ReclubMeetParticipant;
+        Insert: Insert<ReclubMeetParticipant, "meet_code" | "meet_date" | "meet_time" | "meet_name" | "reclub_user_id" | "name">;
+        Update: Partial<ReclubMeetParticipant>;
+        Relationships: [];
+      };
+      reclub_match_dismissals: {
+        Row: ReclubMatchDismissal;
+        Insert: Insert<ReclubMatchDismissal, "reclub_user_id" | "player_id">;
+        Update: Partial<ReclubMatchDismissal>;
+        Relationships: [];
+      };
+      crm_activities: {
+        Row: CrmActivity;
+        Insert: Insert<CrmActivity, "type" | "summary">;
+        Update: Partial<CrmActivity>;
+        Relationships: [];
+      };
+      crm_leads: {
+        Row: CrmLead;
+        Insert: Insert<CrmLead, "name">;
+        Update: Partial<CrmLead>;
+        Relationships: [];
+      };
+      event_invitations: {
+        Row: EventInvitation;
+        Insert: Insert<EventInvitation, "event_id" | "name" | "channel" | "destination" | "status">;
+        Update: Partial<EventInvitation>;
         Relationships: [];
       };
     };
