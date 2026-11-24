@@ -10,6 +10,7 @@ import {
   StarIcon,
   TrophyIcon,
   UserIcon,
+  WalletIcon,
 } from "@/components/ui/icons";
 import { canOpenAdminPath, type StaffRole } from "@/lib/accountRules";
 
@@ -24,6 +25,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { href: "/admin/events", label: "Event", icon: <TrophyIcon /> },
       { href: "/admin/liga", label: "Liga", icon: <BracketIcon /> },
       { href: "/admin/live", label: "Live", icon: <PlayIcon /> },
+      { href: "/admin/keuangan", label: "Keuangan", icon: <WalletIcon /> },
     ],
   },
   {
@@ -64,6 +66,7 @@ export const MOBILE_NAV: AdminNavItem[] = [
 /** Phone bottom tab bar's "Lainnya" overflow menu. */
 export const MOBILE_NAV_MORE: AdminNavItem[] = [
   { href: "/admin/live", label: "Live", icon: <PlayIcon /> },
+  { href: "/admin/keuangan", label: "Keuangan", icon: <WalletIcon /> },
   { href: "/admin/coaching", label: "Coaching", icon: <CoachingIcon /> },
   { href: "/admin/point", label: "Poin", icon: <StarIcon /> },
   { href: "/admin/venues", label: "Venue", icon: <PinIcon /> },

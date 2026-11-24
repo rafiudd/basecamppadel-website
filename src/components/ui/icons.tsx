@@ -134,6 +134,14 @@ export const PinIcon = make(
   </>,
   { size: 22 },
 );
+export const WalletIcon = make(
+  <>
+    <rect x="3" y="6" width="18" height="14" rx="2" />
+    <path d="M3 10h18" />
+    <path d="M16 15h2" />
+    <path d="M6 6V5a2 2 0 0 1 2-2h8" />
+  </>,
+);
 export const UserIcon = make(
   <>
     <circle cx="12" cy="8" r="4" />

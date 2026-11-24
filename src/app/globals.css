@@ -95,8 +95,10 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
   /* iOS gives installed PWAs elastic horizontal rubber-banding by default — any stray sideways
-     swipe drags the page and flashes this background past the edge. Lock it to vertical only. */
-  overflow-x: hidden;
+     swipe drags the page and flashes this background past the edge. Lock it to vertical only.
+     clip, not hidden: hidden on both html and body turns body into a scroll container that never
+     scrolls, which silently breaks every position: sticky (e.g. the admin side menu). */
+  overflow-x: clip;
   overscroll-behavior-x: none;
 }
 

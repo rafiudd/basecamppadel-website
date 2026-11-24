@@ -241,7 +241,8 @@ export async function updateCompetition(_: ActionState, fd: FormData): Promise<A
     const id = str(fd, "event_id");
     const data = await load(supabase, id);
     const patch: Partial<CompEvent> = readDetails(fd) as Partial<CompEvent>;
-    if (data.event.status === "draft" && !data.matches.length) {
+    // group format only exists on Kompetisi; a Mabar has no teams/groups to validate
+    if (data.event.type === "kompetisi" && data.event.status === "draft" && !data.matches.length) {
       const numTeams = int(fd, "num_teams", data.event.num_teams);
       const numGroups = int(fd, "num_groups", data.event.num_groups);
       const advance = int(fd, "advance_per_group", data.event.advance_per_group);

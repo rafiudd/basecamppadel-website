@@ -6,7 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { CheckboxField, Field, inputClass } from "@/components/ui/Field";
 import { updateCompetition } from "@/app/admin/events/actions";
 import { courtLabel, formatRupiah } from "@/lib/format";
-import { courtRentalCost, dayOfWeekFromDateStr } from "@/lib/venuePricing";
+import { courtPricing, courtRentalCost, dayOfWeekFromDateStr } from "@/lib/venuePricing";
 import type { CompEvent, Court, Venue, CourtHourRate } from "@/lib/database.types";
 
 /** Edit name, date/time, venue + courts, and visibility of an event. */
@@ -43,7 +43,7 @@ export function EditEventModal({
   const estimateCourts = venueCourts.filter((c) => event.court_ids.includes(c.id));
   const estimate = eventDate && startTime && (estimateCourts.length || venueCourts.length)
     ? courtRentalCost({
-        courts: (estimateCourts.length ? estimateCourts : venueCourts).map((c) => ({ basePricePerHour: c.price_per_hour || 0, rates: hourRates.filter((r) => r.court_id === c.id) })),
+        courts: (estimateCourts.length ? estimateCourts : venueCourts).map((c) => courtPricing(c, hourRates)),
         dayOfWeek: dayOfWeekFromDateStr(eventDate),
         startTime,
         durationHours: Number(durationHours) || 0,

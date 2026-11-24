@@ -43,6 +43,17 @@ export function courtHourCost(basePricePerHour: number, rates: HourRate[], dayOf
 /** One court's base rate + its own hourly overrides, already filtered to that court. */
 export type CourtPricing = { basePricePerHour: number; rates: HourRate[] };
 
+/** A court row + the hour rates loaded with it (any courts) → that court's pricing. */
+export function courtPricing(court: { id: string; price_per_hour?: number | null }, hourRates: (HourRate & { court_id: string })[]): CourtPricing {
+  return { basePricePerHour: Number(court.price_per_hour) || 0, rates: hourRates.filter((r) => r.court_id === court.id) };
+}
+
+/** Cheapest and dearest hourly price a court can cost (base rate and every override); null when none is set. */
+export function courtPriceRange(p: CourtPricing): { min: number; max: number } | null {
+  const prices = [p.basePricePerHour, ...p.rates.map((r) => r.price_per_hour)].filter((n) => n > 0);
+  return prices.length ? { min: Math.min(...prices), max: Math.max(...prices) } : null;
+}
+
 /** Total rental cost for a session across every court booked — each court can have its own price. */
 export function courtRentalCost({
   courts,

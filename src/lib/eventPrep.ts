@@ -4,7 +4,7 @@
  * both server and client.
  */
 
-import { courtRentalCost, dayOfWeekFromDateStr, type HourRate } from "./venuePricing.ts";
+import { courtPricing, courtRentalCost, dayOfWeekFromDateStr, type HourRate } from "./venuePricing.ts";
 import { courtLabel } from "./format.ts";
 import { normalizeWhatsapp } from "./accountRules.ts";
 
@@ -217,7 +217,7 @@ export function rentalEstimate(
 ): number | null {
   if (!event.event_date || !event.start_time || !courts.length) return null;
   return courtRentalCost({
-    courts: courts.map((c) => ({ basePricePerHour: c.price_per_hour || 0, rates: hourRates.filter((r) => r.court_id === c.id) })),
+    courts: courts.map((c) => courtPricing(c, hourRates)),
     dayOfWeek: dayOfWeekFromDateStr(event.event_date),
     startTime: event.start_time.slice(0, 5),
     durationHours: event.duration_hours || 2,

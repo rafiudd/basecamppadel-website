@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { courtHourCost, courtRentalCost, dayOfWeekFromDateStr } from "../src/lib/venuePricing.ts";
+import { courtHourCost, courtPriceRange, courtRentalCost, dayOfWeekFromDateStr } from "../src/lib/venuePricing.ts";
 
 test("courtHourCost: no overrides falls back to the base rate for every hour", () => {
   const cost = courtHourCost(100000, [], 5, "18:00", 2);
@@ -55,4 +55,10 @@ test("dayOfWeekFromDateStr: matches JS Date#getDay() for a known Friday", () => 
 
 test("dayOfWeekFromDateStr: matches JS Date#getDay() for a known Sunday", () => {
   assert.equal(dayOfWeekFromDateStr("2026-10-11"), 0);
+});
+
+test("courtPriceRange: base and overrides, ignoring zeros; null when nothing is priced", () => {
+  assert.deepEqual(courtPriceRange({ basePricePerHour: 200000, rates: [] }), { min: 200000, max: 200000 });
+  assert.deepEqual(courtPriceRange({ basePricePerHour: 0, rates: [{ day_of_week: 6, hour: 8, price_per_hour: 250000 }, { day_of_week: 1, hour: 8, price_per_hour: 150000 }] }), { min: 150000, max: 250000 });
+  assert.equal(courtPriceRange({ basePricePerHour: 0, rates: [] }), null);
 });

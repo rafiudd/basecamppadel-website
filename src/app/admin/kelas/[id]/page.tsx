@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getAdminCoaches, getAdminVenues } from "@/lib/server/kelas";
 import { AdminClassDetailClient } from "@/components/admin/kelas/AdminClassDetailClient";
+import { loadClassFinances } from "@/app/admin/kelas/_finance";
+import { courtPricing } from "@/lib/venuePricing";
 
 export const metadata = {
   title: "Admin · Detail Kelas — Basecamp Padel",
@@ -56,6 +58,9 @@ export default async function AdminClassDetailPage({
     partMap[p.schedule_id].push(p);
   }
 
+  const finances = await loadClassFinances(supabase, schedules ?? [], [c]);
+
+  const defaultCoachName: string | null = Array.isArray(c.coaches) ? c.coaches[0]?.name : (c.coaches as any)?.name ?? null;
   const mappedSchedules = (schedules ?? []).map((s) => {
     const list = partMap[s.id] || [];
     const cap = s.custom_capacity || c.capacity || 4;
@@ -67,9 +72,11 @@ export default async function AdminClassDetailPage({
       status: s.status === "cancelled" ? "cancelled" : (isFull ? "full" : "active"),
       startDate: s.start_date,
       capacity: cap,
-      coachName: Array.isArray(s.coaches) ? s.coaches[0]?.name : (s.coaches as any)?.name ?? null,
+      // a schedule without its own coach runs with the class's default coach
+      coachName: (Array.isArray(s.coaches) ? s.coaches[0]?.name : (s.coaches as any)?.name) ?? defaultCoachName,
       registeredCount: list.length,
       participants: list,
+      finance: finances.get(s.id) ?? null,
     };
   });
 
@@ -106,6 +113,17 @@ export default async function AdminClassDetailPage({
 
   const coaches = await getAdminCoaches();
   const venues = await getAdminVenues();
+  const { data: courtRows } = await supabase.from("courts").select("id, venue_id, name, price_per_hour").order("name");
+  const { data: hourRates } = courtRows?.length
+    ? await supabase.from("court_hour_rates").select("*").in("court_id", courtRows.map((ct) => ct.id))
+    : { data: [] };
+  // each court with its pricing, so "Tambah jadwal" can show prices and estimate the rental
+  const courts = (courtRows ?? []).map((ct) => ({
+    id: ct.id,
+    venue_id: ct.venue_id,
+    name: ct.name,
+    pricing: courtPricing(ct, hourRates ?? []),
+  }));
 
   const { data: allPlayers } = await supabase
     .from("players")
@@ -146,6 +164,7 @@ export default async function AdminClassDetailPage({
       classData={classData}
       coaches={coaches}
       venues={venues}
+      courts={courts}
       allPlayers={allPlayers ?? []}
     />
   );

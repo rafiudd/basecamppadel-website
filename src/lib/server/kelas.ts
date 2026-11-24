@@ -465,7 +465,7 @@ export async function getAdminClasses() {
 /** Fetch admin coaches list */
 export async function getAdminCoaches() {
   const supabase = await createClient();
-  const { data } = await supabase.from("coaches").select("id, name").order("name");
+  const { data } = await supabase.from("coaches").select("id, name, rate_per_hour").order("name");
   return data ?? [];
 }
 
