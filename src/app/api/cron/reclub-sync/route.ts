@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { syncReclubClub, syncReclubMeetByCode } from "@/lib/server/reclubSync";
+import { syncEventFromReclub, syncReclubClub } from "@/lib/server/reclubSync";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -28,27 +28,20 @@ async function handleSync(req: NextRequest) {
       .eq("reclub_auto_sync", true)
       .neq("status", "finished");
 
-    const syncedEventCodes = new Set<string>();
     let eventsSynced = 0;
+    let rosterAdded = 0;
     for (const ev of linkedEvents ?? []) {
-      const code = ev.reclub_meet_code?.trim();
-      if (!code) continue;
+      if (!ev.reclub_meet_code?.trim()) continue;
       try {
-        if (!syncedEventCodes.has(code)) {
-          await syncReclubMeetByCode(supabase, code);
-          syncedEventCodes.add(code);
-        }
-        await supabase
-          .from("events")
-          .update({ reclub_last_synced_at: new Date().toISOString() })
-          .eq("id", ev.id);
+        const r = await syncEventFromReclub(supabase, ev.id);
         eventsSynced++;
+        rosterAdded += r.addedToRoster;
       } catch {
         // Individual event sync failures don't fail the entire cron run
       }
     }
 
-    return NextResponse.json({ ok: true, club, eventsSynced });
+    return NextResponse.json({ ok: true, club, eventsSynced, rosterAdded });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Sync gagal";
     return NextResponse.json({ ok: false, error: message }, { status: 500 });

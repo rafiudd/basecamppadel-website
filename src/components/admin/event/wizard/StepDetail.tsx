@@ -38,6 +38,16 @@ export function StepDetail({
         <Field label="Nama event" className="md:col-span-2">
           <input name="title" required value={d.title} onChange={(e) => d.setTitle(e.target.value)} placeholder={w.isMabar ? "Mabar Rutin Minggu" : "Basecamp Battle"} {...bad("title")} />
         </Field>
+        <Field label="Deskripsi / catatan (opsional)" className="md:col-span-2">
+          <textarea
+            name="description"
+            rows={3}
+            value={d.description}
+            onChange={(e) => d.setDescription(e.target.value)}
+            placeholder="Catatan format, hadiah, atau info pembayaran (otomatis terisi jika impor dari Reclub)"
+            className={inputClass}
+          />
+        </Field>
         <Field label="Tanggal">
           <input type="date" name="event_date" value={d.eventDate} onChange={(e) => d.setEventDate(e.target.value)} {...bad("eventDate")} />
         </Field>

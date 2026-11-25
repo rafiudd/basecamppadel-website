@@ -76,11 +76,13 @@ function toSections(rows: ReclubImportRow[]): Section[] {
 export function ReclubImportModal({
   players,
   teamNote,
+  initialCode,
   onImport,
   onClose,
 }: {
   players: Pick<Player, "id" | "name" | "level" | "region">[];
   teamNote?: string;
+  initialCode?: string;
   onImport: (result: ReclubImportResult) => void;
   onClose: () => void;
 }) {
@@ -106,7 +108,12 @@ export function ReclubImportModal({
   const [clubError, setClubError] = useState<string | null>(null);
   const [link, setLink] = useState("");
   useEffect(() => {
-    listReclubMeetsAction().then((res) => ("meets" in res ? setClubMeets(res.meets) : setClubError(res.error)));
+    if (initialCode) {
+      load(initialCode);
+    } else {
+      listReclubMeetsAction().then((res) => ("meets" in res ? setClubMeets(res.meets) : setClubError(res.error)));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ---- step 2: review participants

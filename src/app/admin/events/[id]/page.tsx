@@ -299,6 +299,7 @@ async function AsyncPesertaContent({
       playerName: linked?.name ?? null,
       reclubUserId: rp.reclub_user_id,
       reclubUsername: rp.username || null,
+      reclubGender: rp.gender ?? null,
       invitationId: null,
       invitationChannel: null,
       invitationStatus: null,

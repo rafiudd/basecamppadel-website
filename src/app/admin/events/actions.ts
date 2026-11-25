@@ -171,8 +171,11 @@ async function createMabar(supabase: Supa, fd: FormData) {
   const fixed = isFixedFormat(format);
   const pairs = fixed ? readPairs(fd) : [];
   const playerIds = fixed ? pairs.flatMap((t) => [t.p1, t.p2]) : [...new Set(fd.getAll("player_ids").map(String).filter(Boolean))];
-  if (fixed && pairs.length < 2) throw new Error("Minimal 2 pasangan untuk format fixed partner.");
-  if (!fixed && playerIds.length < 4) throw new Error("Minimal 4 pemain untuk mabar.");
+  const linkedReclub = !!parseReclubMeetCode(str(fd, "reclub_meet_code"));
+  if (!linkedReclub) {
+    if (fixed && pairs.length < 2) throw new Error("Minimal 2 pasangan untuk format fixed partner.");
+    if (!fixed && playerIds.length < 4) throw new Error("Minimal 4 pemain untuk mabar.");
+  }
   const quota = int(fd, "quota", 0);
   if (quota && quota < 4) throw new Error("Kuota minimal 4 pemain.");
   if (quota && playerIds.length > quota) throw new Error(`Peserta (${playerIds.length}) melebihi kuota (${quota}).`);
@@ -186,15 +189,19 @@ async function createMabar(supabase: Supa, fd: FormData) {
     .single();
   if (genErr) throw new Error(genErr.message);
 
-  const { data: players } = await supabase.from("players").select("id, name").in("id", playerIds);
-  const name = (id: string) => players?.find((p) => p.id === id)?.name ?? "?";
-  const rows = fixed
-    ? pairs.flatMap((t, i) => [t.p1, t.p2].map((pid) => ({ event_id: gen.id, player_id: pid, display_name: name(pid), team_no: i + 1 })))
-    : playerIds.map((pid) => ({ event_id: gen.id, player_id: pid, display_name: name(pid) }));
-  const { error: partErr } = await supabase.from("gen_participants").insert(rows);
-  if (partErr) {
-    await supabase.from("gen_events").delete().eq("id", gen.id);
-    throw new Error(partErr.message);
+  if (playerIds.length > 0) {
+    const { data: players } = await supabase.from("players").select("id, name").in("id", playerIds);
+    const name = (id: string) => players?.find((p) => p.id === id)?.name ?? "?";
+    const rows = fixed
+      ? pairs.flatMap((t, i) => [t.p1, t.p2].map((pid) => ({ event_id: gen.id, player_id: pid, display_name: name(pid), team_no: i + 1 })))
+      : playerIds.map((pid) => ({ event_id: gen.id, player_id: pid, display_name: name(pid) }));
+    if (rows.length > 0) {
+      const { error: partErr } = await supabase.from("gen_participants").insert(rows);
+      if (partErr) {
+        await supabase.from("gen_events").delete().eq("id", gen.id);
+        throw new Error(partErr.message);
+      }
+    }
   }
 
   const { data: event, error } = await supabase

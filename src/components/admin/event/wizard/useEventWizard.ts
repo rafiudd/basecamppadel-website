@@ -5,10 +5,11 @@ import { groupLabel, planFormat, shuffle, splitIntoGroups, STAGE_LABEL } from "@
 import { isAmericanoFormat, isFixedFormat } from "@/lib/eventFormats";
 import { previewRoundOne } from "@/lib/mabar";
 import { courtLabel } from "@/lib/format";
-import type { Court, EventType, GenFormat, ScoreMode } from "@/lib/database.types";
+import type { Court, EventType, GenFormat, ScoreMode, Venue } from "@/lib/database.types";
 import type { PlayerSummary } from "@/components/admin/event/types";
-import type { ReclubImportResult } from "@/components/admin/ReclubImportModal";
-import { placeInPairs } from "@/lib/reclub";
+import type { ReclubImportResult, ReclubMeetInfo } from "@/components/admin/ReclubImportModal";
+import type { ReclubImportRow } from "@/app/admin/reclub/actions";
+import { inferMabarFormat, matchVenueByName, placeInPairs } from "@/lib/reclub";
 import { EMPTY_PREP, type EventPrep } from "@/lib/eventPrep";
 
 export type Step = 1 | 2 | 3 | 4 | 5 | 6;
@@ -16,7 +17,14 @@ export type ReclubMirrorPreview = {
   code: string;
   name: string;
   dateLabel: string;
+  venueName: string;
+  matchedVenueName: string | null;
   confirmedCount: number;
+  waitlistCount: number;
+  invitedCount: number;
+  requestCount: number;
+  linkedConfirmedCount: number;
+  unlinkedConfirmedCount: number;
 };
 export type TeamSlot = { p1: string; p2: string; group: string; team?: string | null };
 export type PresetSummary = { id: string; name: string };
@@ -46,11 +54,15 @@ const emptyTeam = (i: number, groups: number): TeamSlot => ({ p1: "", p2: "", gr
  */
 export function useEventWizard({
   players: serverPlayers,
+  venues,
   courts,
+  presets,
   initialLeague,
 }: {
   players: PlayerSummary[];
+  venues: Venue[];
   courts: Court[];
+  presets: PresetSummary[];
   initialLeague?: InitialLeagueContext;
 }) {
   /** The page's players plus those a Reclub import just created. */
@@ -160,6 +172,7 @@ export function useEventWizard({
   // ---- details
   const courtsOf = (venueId: string) => courts.filter((c) => c.venue_id === venueId);
   const [title, setTitle] = useState(initialLeague?.title ?? "");
+  const [description, setDescription] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [startTime, setStartTime] = useState("");
   const [venueId, setVenueIdRaw] = useState("");
@@ -199,17 +212,30 @@ export function useEventWizard({
       return [...prev, ...fresh];
     });
     if (!title.trim()) setTitle(meet.name);
+    if (!description.trim() && meet.description) setDescription(meet.description);
     if (!eventDate) setEventDate(meet.date);
     if (!startTime) setStartTime(meet.time);
     setDurationHours(String(meet.durationHours));
     if (!priceAmount && meet.feeAmount) setPriceAmount(String(meet.feeAmount));
     if (!quota && meet.quota) setQuota(String(meet.quota));
-    setReclubPreview({
+    if (!venueId && meet.venueName) {
+      const matched = matchVenueByName(meet.venueName, venues);
+      if (matched) setVenueId(matched);
+    }
+    if (!presetId && presets[0]) setPresetId(presets[0].id);
+    setReclubPreview((prev) => ({
       code: meet.code,
       name: meet.name,
       dateLabel: meet.date,
-      confirmedCount: imported.length,
-    });
+      venueName: meet.venueName,
+      matchedVenueName: venues.find((v) => v.id === (venueId || matchVenueByName(meet.venueName, venues)))?.name ?? null,
+      confirmedCount: prev?.code === meet.code ? prev.confirmedCount : imported.length,
+      waitlistCount: prev?.code === meet.code ? prev.waitlistCount : 0,
+      invitedCount: prev?.code === meet.code ? prev.invitedCount : 0,
+      requestCount: prev?.code === meet.code ? prev.requestCount : 0,
+      linkedConfirmedCount: imported.length,
+      unlinkedConfirmedCount: 0,
+    }));
     setReclubSkip(false);
 
     if (!usesPairs) {
@@ -232,32 +258,96 @@ export function useEventWizard({
       .join(" ");
   };
 
+  /**
+   * Step 1 (Reclub start): populates event metadata from a Reclub meet preview and auto-ticks
+   * already-linked confirmed players; unlinked players can be matched at Step 4 (Peserta).
+   */
+  const applyReclubStart = (meet: ReclubMeetInfo, rows: ReclubImportRow[]) => {
+    const inferredFormat = inferMabarFormat(meet);
+    if (!type) setType("mabar");
+    setMabarFormat(inferredFormat);
+    if (!isAmericanoFormat(inferredFormat) && !rounds) setRounds("7");
+    if (meet.quota) setQuota(String(meet.quota));
+
+    setTitle(meet.name || "");
+    if (meet.description) setDescription(meet.description);
+    if (meet.date) setEventDate(meet.date);
+    if (meet.time) setStartTime(meet.time);
+    setDurationHours(String(meet.durationHours || 2));
+    if (meet.feeAmount) setPriceAmount(String(meet.feeAmount));
+
+    const matchedVenueId = meet.venueName ? matchVenueByName(meet.venueName, venues) : null;
+    if (matchedVenueId) setVenueId(matchedVenueId);
+    if (!presetId && presets[0]) setPresetId(presets[0].id);
+
+    const confirmed = rows.filter((r) => r.status === "confirmed");
+    const linkedConfirmed = confirmed.filter((r) => r.how === "linked" && r.playerId);
+    const unlinkedConfirmed = confirmed.filter((r) => r.how !== "linked" || !r.playerId);
+
+    const isFixedNext = isFixedFormat(inferredFormat);
+    if (isFixedNext) {
+      const limit = meet.quota ? Math.floor(meet.quota / 2) : Infinity;
+      const { slots } = placeInPairs(
+        [],
+        linkedConfirmed.map((r) => ({ playerId: r.playerId as string, team: r.team })),
+        limit,
+        (i) => emptyTeam(i, 1),
+      );
+      setTeams(slots);
+    } else {
+      setPicked(linkedConfirmed.map((r) => r.playerId as string));
+    }
+
+    setReclubActive(true);
+    setReclubSkip(false);
+    setReclubPreview({
+      code: meet.code,
+      name: meet.name,
+      dateLabel: meet.date,
+      venueName: meet.venueName,
+      matchedVenueName: matchedVenueId ? (venues.find((v) => v.id === matchedVenueId)?.name ?? null) : null,
+      confirmedCount: confirmed.length,
+      waitlistCount: rows.filter((r) => r.status === "waitlisted").length,
+      invitedCount: rows.filter((r) => r.status === "invited").length,
+      requestCount: rows.filter((r) => r.status === "requested").length,
+      linkedConfirmedCount: linkedConfirmed.length,
+      unlinkedConfirmedCount: unlinkedConfirmed.length,
+    });
+  };
+
+  const clearReclub = () => {
+    setReclubPreview(null);
+    setReclubSkip(false);
+  };
+
+  const hasLinkedReclub = Boolean(reclubActive && !reclubSkip && reclubPreview?.code);
+
   // ---- validation + navigation
-  // Each issue names the fields to outline. A step can move on once it has no issues.
+  // Step 1: Reclub (optional), Step 2: Tipe, Step 3: Format, Step 4: Peserta, Step 5: Detail & poin, Step 6: Persiapan.
   const issues = (n: Step): Issue[] => {
     const list: Issue[] = [];
     const add = (when: unknown, message: string, ...fields: string[]) => when && list.push({ message, fields });
-    if (n === 1) add(!type, "Pilih tipe event dulu.", "type");
-    if (n === 2 && isMabar) {
+    if (n === 2) add(!type, "Pilih tipe event dulu.", "type");
+    if (n === 3 && isMabar) {
       add(!mabarFormat, "Pilih format mabar.", "mabarFormat");
       add(!isAmericanoFormat(mabarFormat) && Number(rounds) < 1, "Isi jumlah ronde (minimal 1).", "rounds");
       add(quota && Number(quota) < 4, "Kuota minimal 4 pemain.", "quota");
       add(Number(scoreTarget) < 1, "Isi target skor.", "scoreTarget");
     }
-    if (n === 2 && !isMabar) {
+    if (n === 3 && !isMabar) {
       add(!numTeams, "Isi jumlah tim.", "numTeams");
       add(!numGroups, "Isi jumlah grup.", "numGroups");
       add(!advance, "Isi jumlah tim lolos per grup.", "advance");
       for (const e of plan?.errors ?? []) add(true, e, ...planErrorFields(e));
     }
-    if (n === 3 && usesPairs) {
+    if (n === 4 && usesPairs) {
       const dupes = chosen.filter((id, i) => chosen.indexOf(id) !== i);
       add(
         dupes.length,
         "Ada pemain yang dipilih di lebih dari satu tim.",
         ...teams.flatMap((t, i) => (["p1", "p2"] as const).filter((k) => dupes.includes(t[k])).map((k) => `team:${i}:${k}`)),
       );
-      add(fixed && filledTeams.length < 2, "Minimal 2 pasangan untuk fixed partner.", "teams");
+      add(fixed && !hasLinkedReclub && filledTeams.length < 2, "Minimal 2 pasangan untuk fixed partner.", "teams");
       if (!isMabar && filledTeams.length) {
         // same rule the server applies when the group schedule is made
         const sizes = Array.from({ length: groupCount }, (_, g) => filledTeams.filter((t) => t.group === groupLabel(g)).length);
@@ -269,14 +359,14 @@ export function useEventWizard({
         );
       }
     }
-    if (n === 3 && fixed && maxPairs !== null) {
+    if (n === 4 && fixed && maxPairs !== null) {
       add(filledTeams.length > maxPairs, `Pasangan (${filledTeams.length}) melebihi kuota ${maxPlayers} pemain (maks ${maxPairs} pasangan).`, "teams");
     }
-    if (n === 3 && !usesPairs) {
-      add(picked.length < 4, "Pilih minimal 4 pemain.", "players");
+    if (n === 4 && !usesPairs) {
+      add(!hasLinkedReclub && picked.length < 4, "Pilih minimal 4 pemain.", "players");
       add(quota && picked.length > Number(quota), `Peserta (${picked.length}) melebihi kuota (${quota}).`, "players");
     }
-    if (n === 4) {
+    if (n === 5) {
       add(!title.trim(), "Isi nama event.", "title");
       add(!eventDate, "Isi tanggal.", "eventDate");
       add(!startTime, "Isi jam.", "startTime");
@@ -300,10 +390,10 @@ export function useEventWizard({
     setShowErrors(false);
     setStep(n);
   };
-  /** Final submit guard: step 4 (details) must be complete; Persiapan never blocks. */
+  /** Final submit guard: step 5 (details) must be complete; Persiapan never blocks. */
   const canSubmit = () => {
-    if (issues(4).length) {
-      setStep(4);
+    if (issues(5).length) {
+      setStep(5);
       setShowErrors(true);
       return false;
     }
@@ -346,6 +436,8 @@ export function useEventWizard({
     details: {
       title,
       setTitle,
+      description,
+      setDescription,
       eventDate,
       setEventDate,
       startTime,
@@ -369,9 +461,11 @@ export function useEventWizard({
     reclub: {
       active: reclubActive,
       setActive: setReclubActive,
-      code: reclubPreview?.code ?? "",
+      code: hasLinkedReclub ? (reclubPreview?.code ?? "") : "",
       preview: reclubPreview,
       setLinked: setReclubPreview,
+      applyStart: applyReclubStart,
+      clear: clearReclub,
       autoSync: reclubAutoSync,
       setAutoSync: setReclubAutoSync,
       skip: reclubSkip,

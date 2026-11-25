@@ -4,10 +4,12 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth";
 import { guardResult } from "@/lib/server/action";
-import { syncReclubMeetByCode } from "@/lib/server/reclubSync";
+import { syncEventFromReclub, syncReclubMeetByCode } from "@/lib/server/reclubSync";
+import { importReclubAvatar } from "@/lib/server/reclub";
 import { sendKirimdevWhatsAppMessage } from "@/lib/server/kirimdev";
 import { sendBrevoEmail, isValidEmail } from "@/lib/server/brevo";
 import { reclubMeetUrl } from "@/lib/reclub";
+import type { Gender } from "@/lib/database.types";
 
 /** Links an event to a Reclub meet by code or URL and performs an initial sync. */
 export async function linkEventReclubAction(eventId: string, link: string, autoSync = true) {
@@ -55,33 +57,14 @@ export async function unlinkEventReclubAction(eventId: string) {
   });
 }
 
-/** Syncs participants of an event's linked Reclub meet right now ("Sinkron sekarang"). */
+/** Syncs participants & statuses of an event's linked Reclub meet right now ("Sinkron sekarang"). */
 export async function syncEventReclubAction(eventId: string) {
   return guardResult(async () => {
     await requireAdmin();
     const supabase = await createClient();
-    const { data: ev, error: evErr } = await supabase
-      .from("events")
-      .select("id, reclub_meet_code")
-      .eq("id", eventId)
-      .maybeSingle();
-    if (evErr) throw new Error(evErr.message);
-    if (!ev?.reclub_meet_code) throw new Error("Event ini belum tertaut ke meet Reclub.");
-
-    const res = await syncReclubMeetByCode(supabase, ev.reclub_meet_code);
-    const now = new Date().toISOString();
-    await supabase
-      .from("events")
-      .update({ reclub_last_synced_at: now })
-      .eq("id", eventId);
-
+    const res = await syncEventFromReclub(supabase, eventId);
     revalidatePath(`/admin/events/${eventId}`);
-    return {
-      code: res.meet.code,
-      confirmedCount: res.confirmedCount,
-      participantCount: res.participantCount,
-      syncedAt: now,
-    };
+    return res;
   });
 }
 
@@ -259,5 +242,82 @@ export async function resendEventInvitationAction(invitationId: string) {
       throw new Error(res.error || "Gagal mengirim ulang undangan.");
     }
     return { resent: true };
+  });
+}
+
+/**
+ * Creates a brand-new `players` record for an unlinked Reclub participant directly from
+ * Detail Event -> Tab Peserta, links `reclub_user_id`, copies their Reclub avatar, and
+ * adds them to the draft Mabar roster (`gen_participants`) if they are confirmed.
+ */
+export async function createPlayerFromEventReclubAction(input: {
+  eventId: string;
+  reclubUserId: number;
+  name: string;
+  username?: string | null;
+  gender: Gender;
+  isConfirmed: boolean;
+}) {
+  return guardResult(async () => {
+    await requireAdmin();
+    const cleanName = input.name.trim().slice(0, 100);
+    if (!cleanName) throw new Error("Nama pemain wajib diisi.");
+    if (input.gender !== "M" && input.gender !== "F") throw new Error("Pilih gender pemain (L/P).");
+
+    const supabase = await createClient();
+    const { data: existing } = await supabase
+      .from("players")
+      .select("id, name")
+      .eq("reclub_user_id", input.reclubUserId)
+      .maybeSingle();
+
+    let playerId = existing?.id ?? "";
+    let playerName = existing?.name ?? cleanName;
+
+    if (!playerId) {
+      const photo = await importReclubAvatar(input.reclubUserId);
+      playerId = crypto.randomUUID();
+      const { error: insErr } = await supabase.from("players").insert({
+        id: playerId,
+        name: cleanName,
+        gender: input.gender,
+        reclub_user_id: input.reclubUserId,
+        reclub_name: cleanName,
+        reclub_username: input.username?.trim().slice(0, 100) || null,
+        photo_url: photo,
+      });
+      if (insErr) throw new Error(insErr.message);
+    }
+
+    let addedToRoster = false;
+    if (input.isConfirmed) {
+      const { data: ev } = await supabase
+        .from("events")
+        .select("id, type, status, gen_event_id")
+        .eq("id", input.eventId)
+        .maybeSingle();
+      if (ev?.status === "draft" && ev.type === "mabar" && ev.gen_event_id) {
+        const { data: inRoster } = await supabase
+          .from("gen_participants")
+          .select("id")
+          .eq("event_id", ev.gen_event_id)
+          .eq("player_id", playerId)
+          .maybeSingle();
+        if (!inRoster) {
+          const { error: rErr } = await supabase.from("gen_participants").insert({
+            event_id: ev.gen_event_id,
+            player_id: playerId,
+            display_name: playerName,
+          });
+          if (!rErr) addedToRoster = true;
+        }
+      }
+    }
+
+    revalidatePath(`/admin/events/${input.eventId}`);
+    revalidatePath("/admin/players");
+    revalidatePath("/admin/reclub");
+    revalidatePath("/admin/crm");
+    return { playerId, playerName, addedToRoster };
   });
 }

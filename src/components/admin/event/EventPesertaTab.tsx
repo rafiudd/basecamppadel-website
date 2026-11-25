@@ -9,9 +9,10 @@ import { Spinner } from "@/components/ui/Spinner";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { inputClass } from "@/components/ui/Field";
 import { unwrap } from "@/lib/actionState";
-import { reclubMeetUrl, RECLUB_STATUS_LABEL } from "@/lib/reclub";
+import { reclubMeetUrl, RECLUB_STATUS_LABEL, similarPlayers } from "@/lib/reclub";
 import { linkReclubToPlayerAction } from "@/app/admin/reclub/actions";
 import {
+  createPlayerFromEventReclubAction,
   linkEventReclubAction,
   resendEventInvitationAction,
   syncEventReclubAction,
@@ -32,6 +33,7 @@ export type PesertaRow = {
   playerName: string | null;
   reclubUserId: number | null;
   reclubUsername: string | null;
+  reclubGender?: "M" | "F" | null;
   invitationId: string | null;
   invitationChannel: "wa" | "email" | null;
   invitationStatus: "sent" | "failed" | null;
@@ -92,7 +94,10 @@ export function EventPesertaTab({
   const [notice, setNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [linkingRow, setLinkingRow] = useState<PesertaRow | null>(null);
+  const [linkMode, setLinkMode] = useState<"existing" | "create">("existing");
   const [pickedPlayerId, setPickedPlayerId] = useState("");
+  const [newPlayerName, setNewPlayerName] = useState("");
+  const [newPlayerGender, setNewPlayerGender] = useState<"M" | "F" | "">("");
   const [isPending, startTransition] = useTransition();
 
   const confirmedCount = rows.filter((r) => r.status === "confirmed").length;
@@ -137,7 +142,8 @@ export function EventPesertaTab({
   const handleSyncNow = () =>
     run(async () => {
       const res = unwrap(await syncEventReclubAction(eventId));
-      return `Sinkron selesai: ${res.confirmedCount} peserta confirmed.`;
+      const rosterNote = res.addedToRoster > 0 ? ` · ${res.addedToRoster} pemain masuk roster aktif` : "";
+      return `Sinkron selesai: ${res.confirmedCount} peserta confirmed (${res.participantCount} total)${rosterNote}.`;
     });
 
   const handleUnlink = () =>
@@ -170,13 +176,42 @@ export function EventPesertaTab({
     });
   };
 
-  const linkableOptions = useMemo(
-    () =>
-      webPlayers
-        .filter((p) => p.reclub_user_id == null)
-        .map((p) => ({ value: p.id, label: p.name })),
+  const handleCreateAndLinkPlayer = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!linkingRow?.reclubUserId || !newPlayerName.trim() || (newPlayerGender !== "M" && newPlayerGender !== "F")) {
+      return;
+    }
+    run(async () => {
+      const res = unwrap(
+        await createPlayerFromEventReclubAction({
+          eventId,
+          reclubUserId: linkingRow.reclubUserId!,
+          name: newPlayerName,
+          username: linkingRow.reclubUsername,
+          gender: newPlayerGender,
+          isConfirmed: linkingRow.status === "confirmed",
+        }),
+      );
+      setLinkingRow(null);
+      return `${res.playerName} dibuat sebagai pemain baru & ditautkan${res.addedToRoster ? " (+ masuk roster aktif)" : ""}.`;
+    });
+  };
+
+  const unlinkedWebPlayers = useMemo(
+    () => webPlayers.filter((p) => p.reclub_user_id == null),
     [webPlayers],
   );
+
+  const linkableOptions = useMemo(
+    () => unlinkedWebPlayers.map((p) => ({ value: p.id, label: p.name })),
+    [unlinkedWebPlayers],
+  );
+
+  const similarMatches = useMemo(() => {
+    if (!linkingRow) return [];
+    const cleanUser = (linkingRow.reclubUsername ?? "").replace(/[-_]\d+$/, "");
+    return similarPlayers([linkingRow.name, cleanUser].filter(Boolean), unlinkedWebPlayers, 3);
+  }, [linkingRow, unlinkedWebPlayers]);
 
   const remainingSlots = quota != null ? Math.max(0, quota - confirmedCount) : null;
 
@@ -386,7 +421,10 @@ export function EventPesertaTab({
                           className="text-xs font-semibold px-2.5 py-1 rounded-card border border-volt/45 text-volt hover:bg-volt/10 cursor-pointer"
                           onClick={() => {
                             setLinkingRow(r);
+                            setLinkMode("existing");
                             setPickedPlayerId("");
+                            setNewPlayerName(r.name);
+                            setNewPlayerGender(r.reclubGender ?? "");
                           }}
                         >
                           Tautkan pemain
@@ -448,36 +486,146 @@ export function EventPesertaTab({
         />
       )}
 
-      {/* Modal: Tautkan Pemain */}
+      {/* Modal: Tautkan / Buat Pemain Baru */}
       {linkingRow && (
         <Modal
-          title={`Tautkan ${linkingRow.name} ke pemain web`}
+          title={`Tautkan ${linkingRow.name}`}
           onClose={() => setLinkingRow(null)}
-          width={440}
+          width={480}
         >
-          <form onSubmit={handleLinkPlayer} className="flex flex-col gap-4">
-            <p className="text-xs text-snow/65 m-0">
-              Pilih pemain yang sudah ada di web agar riwayat Reclub dan event webnya tersambung.
-            </p>
-            <SearchSelect
-              options={linkableOptions}
-              value={pickedPlayerId}
-              onChange={setPickedPlayerId}
-              placeholder="Cari nama pemain..."
-            />
-            <div className="flex items-center justify-end gap-2">
-              <button type="button" className="btn" onClick={() => setLinkingRow(null)}>
-                Batal
+          <div className="flex flex-col gap-4">
+            {/* Mode Switch */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-card bg-ink-3">
+              <button
+                type="button"
+                onClick={() => setLinkMode("existing")}
+                className={`py-2 px-3 rounded-tile text-xs font-bold border-none cursor-pointer ${
+                  linkMode === "existing" ? "bg-volt text-indigo" : "bg-transparent text-snow/75"
+                }`}
+              >
+                Tautkan pemain ada
               </button>
               <button
-                type="submit"
-                className="btn btn-volt"
-                disabled={isPending || !pickedPlayerId}
+                type="button"
+                onClick={() => setLinkMode("create")}
+                className={`py-2 px-3 rounded-tile text-xs font-bold border-none cursor-pointer ${
+                  linkMode === "create" ? "bg-volt text-indigo" : "bg-transparent text-snow/75"
+                }`}
               >
-                Tautkan
+                + Buat pemain baru
               </button>
             </div>
-          </form>
+
+            {/* Similar Name Warning (Anti-Duplicate) */}
+            {similarMatches.length > 0 && (
+              <div className="rounded-card border border-volt/35 bg-volt/8 p-3 flex flex-col gap-2">
+                <div className="text-xs font-bold text-volt">
+                  ⚠ Mirip dengan pemain yang sudah ada — cek dulu biar tidak duplikat:
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {similarMatches.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        setLinkMode("existing");
+                        setPickedPlayerId(m.id);
+                      }}
+                      className={`text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
+                        pickedPlayerId === m.id && linkMode === "existing"
+                          ? "bg-volt text-indigo border-volt font-bold"
+                          : "bg-ink-3 text-snow border-snow/15 hover:border-volt/50"
+                      }`}
+                    >
+                      Pilih: {m.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {linkMode === "existing" ? (
+              <form onSubmit={handleLinkPlayer} className="flex flex-col gap-4">
+                <p className="text-xs text-snow/65 m-0">
+                  Pilih pemain yang sudah ada di web agar riwayat Reclub dan event webnya tersambung.
+                </p>
+                <SearchSelect
+                  options={linkableOptions}
+                  value={pickedPlayerId}
+                  onChange={setPickedPlayerId}
+                  placeholder="Cari nama pemain..."
+                />
+                <div className="flex items-center justify-end gap-2">
+                  <button type="button" className="btn" onClick={() => setLinkingRow(null)}>
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-volt"
+                    disabled={isPending || !pickedPlayerId}
+                  >
+                    {isPending ? "Menautkan…" : "Tautkan"}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleCreateAndLinkPlayer} className="flex flex-col gap-3">
+                <p className="text-xs text-snow/65 m-0">
+                  Buat profil baru di daftar pemain, salin foto Reclub, tautkan akunnya, dan langsung masukkan ke roster
+                  jika event masih draft.
+                </p>
+                <div>
+                  <label className="label">Nama pemain</label>
+                  <input
+                    type="text"
+                    className={inputClass}
+                    value={newPlayerName}
+                    onChange={(e) => setNewPlayerName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="label">Gender (wajib)</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setNewPlayerGender("M")}
+                      className={`py-2 rounded-card text-xs font-bold border cursor-pointer ${
+                        newPlayerGender === "M"
+                          ? "bg-volt text-indigo border-volt"
+                          : "bg-ink-3 text-snow/75 border-snow/15"
+                      }`}
+                    >
+                      Laki-laki (L)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewPlayerGender("F")}
+                      className={`py-2 rounded-card text-xs font-bold border cursor-pointer ${
+                        newPlayerGender === "F"
+                          ? "bg-volt text-indigo border-volt"
+                          : "bg-ink-3 text-snow/75 border-snow/15"
+                      }`}
+                    >
+                      Perempuan (P)
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-2 mt-1">
+                  <button type="button" className="btn" onClick={() => setLinkingRow(null)}>
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-volt"
+                    disabled={isPending || !newPlayerName.trim() || !newPlayerGender}
+                  >
+                    {isPending ? "Membuat…" : "Buat & Tautkan"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         </Modal>
       )}
     </div>
