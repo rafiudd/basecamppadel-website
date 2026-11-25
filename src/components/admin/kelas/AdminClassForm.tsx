@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { saveClass } from "@/app/admin/kelas/actions";
 import { PIN_COLORS } from "@/lib/kelasRules";
+import { coachOptionLabel } from "@/lib/format";
 import { ClassMediaUploader } from "./ClassMediaUploader";
 
 interface CoachOption {
   id: string;
   name: string;
+  rate_per_hour?: number | null;
 }
 
 export function AdminClassForm({
@@ -289,7 +291,7 @@ export function AdminClassForm({
               <option value="" className="bg-[#17151F]">Pilih coach saat booking (private/opsional)</option>
               {coaches.map((c) => (
                 <option key={c.id} value={c.id} className="bg-[#17151F]">
-                  Coach {c.name}
+                  {coachOptionLabel(c)}
                 </option>
               ))}
             </select>

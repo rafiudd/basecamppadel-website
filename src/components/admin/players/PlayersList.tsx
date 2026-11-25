@@ -11,6 +11,7 @@ import { PlayerDelete } from "@/components/admin/players/PlayerDelete";
 import { MergePlayerModal, type MergeCandidate } from "@/components/admin/players/MergePlayerModal";
 import { PlayerProfileModal } from "@/components/admin/players/PlayerProfileModal";
 import { LinkPagination } from "@/components/ui/Pagination";
+import { SortSelect } from "@/components/ui/SortSelect";
 import { LEVELS } from "@/lib/config";
 import {
   PLAYER_ACTIVITIES,
@@ -47,6 +48,15 @@ function ReclubBadge({ p }: { p: Player }) {
     </span>
   );
 }
+
+const SORT_OPTIONS: { value: PlayerSort; label: string }[] = [
+  { value: "poin", label: "Poin" },
+  { value: "nama", label: "Nama" },
+  { value: "wl", label: "W-L" },
+  { value: "match", label: "Match" },
+  { value: "coaching", label: "Coaching" },
+  { value: "rapor", label: "Rapor" },
+];
 
 /** Admin player list: one server-rendered page of players. Search, filters, sort and page live in
  *  the URL (see lib/adminPlayersQuery.ts) and run in the database, so only the shown rows load. */
@@ -135,14 +145,7 @@ export function PlayersList({
             <SearchIcon className="absolute left-3 top-3 text-snow/65" />
             <input aria-label="Cari pemain" placeholder="Cari nama atau region" value={q} onChange={(e) => onSearch(e.target.value)} className={`${inputClass} pl-10`} />
           </div>
-          <select aria-label="Urutkan" value={sort} onChange={(e) => go({ sort: e.target.value as PlayerSort })} className={`${inputClass} flex-1 basis-0 min-w-0 md:flex-none md:w-45`}>
-            <option value="poin">Urutkan: Poin</option>
-            <option value="nama">Urutkan: Nama</option>
-            <option value="wl">Urutkan: W-L</option>
-            <option value="match">Urutkan: Match</option>
-            <option value="coaching">Urutkan: Coaching</option>
-            <option value="rapor">Urutkan: Rapor</option>
-          </select>
+          <SortSelect value={sort} options={SORT_OPTIONS} onChange={(v) => go({ sort: v })} className="flex-1 basis-0 min-w-0 md:flex-none md:w-45" />
           <button
             type="button"
             aria-expanded={filtersOpen}

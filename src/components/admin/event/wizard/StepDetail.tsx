@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CheckboxField, Field, inputClass, invalidIf, labelClass } from "@/components/ui/Field";
 import { courtLabel, formatRupiah } from "@/lib/format";
-import { courtRentalCost, dayOfWeekFromDateStr } from "@/lib/venuePricing";
+import { courtPricing, courtRentalCost, dayOfWeekFromDateStr } from "@/lib/venuePricing";
 import type { Venue, CourtHourRate } from "@/lib/database.types";
 import type { EventWizard, PresetSummary } from "./useEventWizard";
 import { StepSection } from "./parts";
@@ -25,7 +25,7 @@ export function StepDetail({
   const selectedCourts = d.venueCourts.filter((c) => d.courtIds.includes(c.id));
   const estimate = d.eventDate && d.startTime && selectedCourts.length
     ? courtRentalCost({
-        courts: selectedCourts.map((c) => ({ basePricePerHour: c.price_per_hour || 0, rates: hourRates.filter((r) => r.court_id === c.id) })),
+        courts: selectedCourts.map((c) => courtPricing(c, hourRates)),
         dayOfWeek: dayOfWeekFromDateStr(d.eventDate),
         startTime: d.startTime,
         durationHours: Number(d.durationHours) || 0,

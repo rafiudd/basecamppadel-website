@@ -2,10 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { formatRupiah, PIN_COLORS, generateWhatsAppReminderUrl } from "@/lib/kelasRules";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { Avatar } from "@/components/ui/Avatar";
+import { toast } from "@/components/ui/Toast";
+import { coachOptionLabel } from "@/lib/format";
+import { ScheduleFields, type ScheduleCourt } from "./ScheduleFields";
+import { ClassFinancePanel } from "./ClassFinancePanel";
+import { PaymentToggle } from "./PaymentToggle";
 import {
   addClassSchedule,
   updateParticipantAttendance,
@@ -19,11 +25,14 @@ export function AdminClassDetailClient({
   classData,
   coaches,
   venues,
+  courts = [],
   allPlayers = [],
 }: {
   classData: any;
   coaches: any[];
   venues: any[];
+  /** Courts of the venues, for the schedule form's court picker */
+  courts?: ScheduleCourt[];
   allPlayers?: any[];
 }) {
   const [selectedScheduleId, setSelectedScheduleId] = useState<string>(
@@ -31,6 +40,8 @@ export function AdminClassDetailClient({
   );
 
   const [showAddSchedule, setShowAddSchedule] = useState(false);
+  const [savingSchedule, setSavingSchedule] = useState(false);
+  const router = useRouter();
   const [showAddParticipant, setShowAddParticipant] = useState(false);
   const [playerSearch, setPlayerSearch] = useState("");
   const [addPaymentStatus, setAddPaymentStatus] = useState("paid");
@@ -171,45 +182,31 @@ export function AdminClassDetailClient({
 
             {showAddSchedule && (
               <form
-                action={async (fd) => {
-                  await addClassSchedule(null, fd);
+                // onSubmit, not a form action: React resets a form after its action, errors too,
+                // which would blank the picked dates and times
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setSavingSchedule(true);
+                  const res = await addClassSchedule(null, new FormData(e.currentTarget));
+                  setSavingSchedule(false);
+                  if (res?.error) {
+                    toast.error(res.error);
+                    return;
+                  }
+                  toast.success("Jadwal ditambahkan");
                   setShowAddSchedule(false);
+                  router.refresh();
                 }}
                 className="bg-[#221F30] p-4 rounded-xl border border-snow/10 flex flex-col gap-3"
               >
                 <input type="hidden" name="class_id" value={classData.id} />
+                <ScheduleFields
+                  sessions={classData.totalSessions}
+                  durationMinutes={classData.durationPerSession}
+                  venues={venues}
+                  courts={courts}
+                />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <label className="flex flex-col gap-1">
-                    <span className="text-xs text-snow/70">
-                      Rentang Tanggal ({classData.totalSessions} Sesi)
-                    </span>
-                    <input
-                      name="dates_label"
-                      required
-                      placeholder={
-                        classData.totalSessions === 1
-                          ? "Misal: Sab, 31 Okt"
-                          : classData.totalSessions === 2
-                          ? "Misal: Sab, 31 Okt & 7 Nov"
-                          : classData.totalSessions === 3
-                          ? "Misal: Sab, 21, 30 Okt & 3 Nov"
-                          : "Misal: Sab, 7, 14, 21 & 28 Nov"
-                      }
-                      className="bg-snow/10 border-0 rounded-lg px-3 py-2 text-xs text-snow outline-none"
-                    />
-                    <span className="text-[10px] text-snow/50">
-                      Wajib cantumkan {classData.totalSessions} tanggal sesi
-                    </span>
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className="text-xs text-snow/70">Jam (Time Range)</span>
-                    <input
-                      name="time_range"
-                      required
-                      placeholder="Misal: 09.00–10.30"
-                      className="bg-snow/10 border-0 rounded-lg px-3 py-2 text-xs text-snow outline-none"
-                    />
-                  </label>
                   <label className="flex flex-col gap-1">
                     <span className="text-xs text-snow/70">Coach</span>
                     <select
@@ -220,20 +217,7 @@ export function AdminClassDetailClient({
                       <option value="" className="bg-[#17151F]">Pilih coach...</option>
                       {coaches.map((c) => (
                         <option key={c.id} value={c.id} className="bg-[#17151F]">
-                          Coach {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className="text-xs text-snow/70">Venue</span>
-                    <select
-                      name="venue_id"
-                      className="bg-snow/10 border-0 rounded-lg px-3 py-2 text-xs text-snow outline-none"
-                    >
-                      {venues.map((v) => (
-                        <option key={v.id} value={v.id} className="bg-[#17151F]">
-                          {v.name}
+                          {coachOptionLabel(c)}
                         </option>
                       ))}
                     </select>
@@ -241,9 +225,10 @@ export function AdminClassDetailClient({
                 </div>
                 <button
                   type="submit"
+                  disabled={savingSchedule}
                   className="btn btn-coral py-2 px-4 rounded-lg text-ink font-bold text-xs self-end mt-1 tracking-button"
                 >
-                  Simpan jadwal
+                  {savingSchedule ? "Menyimpan…" : "Simpan jadwal"}
                 </button>
               </form>
             )}
@@ -365,8 +350,9 @@ export function AdminClassDetailClient({
                             {p.name}
                             <span className="w-2 h-2 rounded-full bg-volt" />
                           </div>
-                          <div className="text-[11px] text-volt">
+                          <div className="text-[11px] text-volt flex items-center gap-2">
                             {p.payment_status === "paid" ? "Lunas" : "Menunggu bayar"}
+                            <PaymentToggle participantId={p.id} status={p.payment_status} />
                           </div>
                         </div>
                       </div>
@@ -427,6 +413,10 @@ export function AdminClassDetailClient({
               {Math.max(0, (activeSchedule?.capacity || 4) - participants.length)} slot kosong
             </div>
           </section>
+
+          {activeSchedule?.finance && (
+            <ClassFinancePanel scheduleId={activeSchedule.id} datesLabel={activeSchedule.datesLabel} finance={activeSchedule.finance} />
+          )}
         </div>
 
         {/* Right Column: Komentar & Ulasan (5 Cols) */}

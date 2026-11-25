@@ -369,6 +369,7 @@ export async function handleCascadeDelete(
       }
 
       await db.collection("comp_groups").deleteMany({ event_id: { $in: ids } });
+      await db.collection("event_payments").deleteMany({ event_id: { $in: ids } });
       await db
         .collection("league_volumes")
         .updateMany({ event_id: { $in: ids } }, { $set: { event_id: null } });
@@ -453,11 +454,13 @@ export async function handleCascadeDelete(
 
     case "classes": {
       await db.collection("class_schedules").deleteMany({ class_id: { $in: ids } });
+      await db.collection("class_schedule_transactions").deleteMany({ class_id: { $in: ids } });
       await db.collection("class_reviews").deleteMany({ class_id: { $in: ids } });
       break;
     }
 
     case "class_schedules": {
+      await db.collection("class_schedule_transactions").deleteMany({ schedule_id: { $in: ids } });
       await db
         .collection("class_reviews")
         .updateMany({ schedule_id: { $in: ids } }, { $set: { schedule_id: null } });

@@ -140,6 +140,16 @@ export function formatTimer(totalSeconds: number): string {
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
+/** A coach in a picker: "Coach Ido · Rp250.000/jam" (or "tarif belum diisi"). */
+export function coachOptionLabel(c: { name: string; rate_per_hour?: number | null }): string {
+  return `Coach ${c.name} · ${c.rate_per_hour ? rupiahPerHour(c.rate_per_hour) : "tarif belum diisi"}`;
+}
+
+/** 200000 -> "Rp200.000/jam" */
+export function rupiahPerHour(amount: number): string {
+  return `${formatRupiah(amount)}/jam`;
+}
+
 /** 125000 -> "Rp125.000" */
 export function formatRupiah(amount: number): string {
   return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(amount || 0);

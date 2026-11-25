@@ -4,6 +4,7 @@
 import type { FinalStage, KoStage, Stage } from "@/lib/competition";
 import type { PhotoSource, PlayDuration, SelfLevel } from "@/lib/accountRules";
 import type { EventPrep } from "@/lib/eventPrep";
+import type { PaymentMethod } from "@/lib/eventFinance";
 
 export type Gender = "M" | "F";
 export type Serve = "A" | "B";
@@ -318,6 +319,25 @@ export type EventTransaction = {
   created_at: string;
 };
 
+/**
+ * A registration marked paid on an event's Keuangan tab (no row = not paid). Identifies the payer
+ * by whichever ids it had: a kompetisi team, a web player, and/or a Reclub user.
+ */
+export type EventPayment = {
+  id: string;
+  event_id: string;
+  player_id: string | null;
+  reclub_user_id: number | null;
+  team_id: string | null;
+  /** Payer name when marked, so the row still reads right if the registration goes away */
+  name: string;
+  /** Rp, the event price when marked */
+  amount: number;
+  method: PaymentMethod;
+  paid_at: string;
+  created_at: string;
+};
+
 export type CompTeam = {
   id: string;
   event_id: string;
@@ -487,8 +507,26 @@ export type ClassSchedule = {
   dates_label: string;
   time_range: string;
   start_date: string;
+  /** Each session's date (YYYY-MM-DD, sorted); absent on schedules made before dates were picked */
+  session_dates?: string[];
+  /** "HH:MM"; absent on older schedules (only `time_range` text) */
+  start_time?: string | null;
+  end_time?: string | null;
+  /** Courts booked for every session, for the court-rental cost */
+  court_ids?: string[];
   custom_capacity: number | null;
   status: ClassScheduleStatus;
+  created_at: string;
+};
+
+/** A manual expense/income line on a class schedule's Keuangan (court rental and coach fee are computed). */
+export type ClassScheduleTransaction = {
+  id: string;
+  schedule_id: string;
+  class_id: string;
+  type: "expense" | "income";
+  label: string;
+  amount: number;
   created_at: string;
 };
 
@@ -827,6 +865,18 @@ export type Database = {
         Row: EventTransaction;
         Insert: Insert<EventTransaction, "event_id" | "type" | "label">;
         Update: Partial<EventTransaction>;
+        Relationships: [];
+      };
+      class_schedule_transactions: {
+        Row: ClassScheduleTransaction;
+        Insert: Insert<ClassScheduleTransaction, "schedule_id" | "class_id" | "type" | "label">;
+        Update: Partial<ClassScheduleTransaction>;
+        Relationships: [];
+      };
+      event_payments: {
+        Row: EventPayment;
+        Insert: Insert<EventPayment, "event_id" | "name" | "amount" | "method" | "paid_at">;
+        Update: Partial<EventPayment>;
         Relationships: [];
       };
       reclub_meets: {

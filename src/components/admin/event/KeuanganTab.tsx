@@ -1,129 +1,154 @@
 import { ActionForm } from "@/components/admin/ActionForm";
-import { InlineDelete } from "@/components/admin/InlineDelete";
-import { formatRupiah } from "@/lib/format";
-import { courtRentalCost, dayOfWeekFromDateStr } from "@/lib/venuePricing";
-import { addEventTransaction, deleteEventTransaction } from "@/app/admin/events/finance-actions";
-import type { CompEvent, Court, EventTransaction, CourtHourRate } from "@/lib/database.types";
+import { expenseHint, FINANCE_CARD, FinanceLines, FinanceStat, NetStat } from "@/components/admin/finance/FinanceParts";
+import { Badge } from "@/components/ui/Badge";
+import { formatRupiah, formatSessionDay } from "@/lib/format";
+import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, paymentReminderWaLink, type EventFinance, type PayerRow } from "@/lib/eventFinance";
+import { addEventTransaction, cancelPayment, deleteEventTransaction, markPayerPaid } from "@/app/admin/events/finance-actions";
+import type { CompEvent } from "@/lib/database.types";
 
-const CARD = "bg-ink-2 rounded-2xl p-5 flex flex-col gap-3";
-const ROW = "flex items-center justify-between gap-3 py-2 border-b border-snow/8 last:border-b-0";
+/** Pemain · Harga · Status · Metode · Tanggal · Aksi */
+const PAY_GRID = "grid grid-cols-2 md:grid-cols-[minmax(7rem,1.4fr)_6rem_6.5rem_minmax(8.5rem,1fr)_4rem_16.5rem] items-center gap-x-3 gap-y-2";
 
-export function KeuanganTab({
-  event,
-  courts,
-  hourRates,
-  transactions,
-  participantCount,
-}: {
-  event: CompEvent;
-  courts: Court[];
-  hourRates: CourtHourRate[];
-  transactions: EventTransaction[];
-  participantCount: number;
-}) {
-  const dayOfWeek = event.event_date ? dayOfWeekFromDateStr(event.event_date) : new Date().getDay();
-  const rentalCost = courtRentalCost({
-    courts: courts.map((c) => ({ basePricePerHour: c.price_per_hour || 0, rates: hourRates.filter((r) => r.court_id === c.id) })),
-    dayOfWeek,
-    startTime: event.start_time?.slice(0, 5) || "",
-    durationHours: event.duration_hours || 2,
-  });
-  const registrationIncome = (event.price_amount || 0) * participantCount;
-
-  const expenses = transactions.filter((t) => t.type === "expense");
-  const income = transactions.filter((t) => t.type === "income");
-  const totalExpense = rentalCost + expenses.reduce((s, t) => s + t.amount, 0);
-  const totalIncome = registrationIncome + income.reduce((s, t) => s + t.amount, 0);
-  const net = totalIncome - totalExpense;
+/** Keuangan tab: totals, who has paid, and the expense/income lines (data from loadEventFinance). */
+export function KeuanganTab({ event, finance }: { event: CompEvent; finance: EventFinance }) {
+  const { summary } = finance;
+  const price = event.price_amount || 0;
+  const unit = event.type === "mabar" ? "pemain" : "tim";
+  const lineProps = { hidden: { event_id: event.id }, addAction: addEventTransaction, deleteAction: deleteEventTransaction };
 
   return (
     <div className="flex flex-col gap-5">
-      <div className={CARD}>
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm text-snow/75">Pemasukan − Pengeluaran</span>
-          <span className={`font-display font-bold text-2xl ${net >= 0 ? "text-volt" : "text-loss"}`}>{formatRupiah(net)}</span>
-        </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <FinanceStat label="Pemasukan" value={summary.income} sub={`${finance.payers.length} ${unit} × ${formatRupiah(price)}`} />
+        <FinanceStat label="Sudah diterima" value={summary.received} sub={price > 0 ? `${summary.paidCount} dari ${finance.payers.length} lunas` : "Event gratis"} />
+        <FinanceStat label="Pengeluaran" value={summary.expense} sub={expenseHint(finance.autoExpenses, finance.expenses)} />
+        <NetStat net={summary.net} marginPct={summary.marginPct} />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <TransactionList
-          title="Pengeluaran"
-          total={totalExpense}
-          event={event}
-          type="expense"
-          autoLine={{
-            label: courts.length ? `Sewa lapangan · ${courts.length} court × ${event.duration_hours || 2} jam` : "Sewa lapangan",
-            amount: rentalCost,
-          }}
-          items={expenses}
-        />
-        <TransactionList
-          title="Pemasukan"
-          total={totalIncome}
-          event={event}
-          type="income"
-          autoLine={{
-            label: `Pendaftaran · ${participantCount} ${event.type === "mabar" ? "pemain" : "tim"} × ${formatRupiah(event.price_amount || 0)}`,
-            amount: registrationIncome,
-          }}
-          items={income}
-        />
+      {/* payments left, expense/income lines on the right; the right column drops below when the table needs the width */}
+      <div className="flex flex-wrap items-start gap-5">
+        <div className="flex-[999_1_52rem] min-w-0">
+          <Payments event={event} finance={finance} />
+        </div>
+        <div className="flex-[1_1_21rem] min-w-0 flex flex-col gap-5">
+          <FinanceLines title="Pengeluaran" type="expense" autoLines={finance.autoExpenses} items={finance.expenses} {...lineProps} />
+          <FinanceLines title="Pemasukan lain" type="income" autoLines={[finance.autoIncome]} items={finance.income} {...lineProps} />
+        </div>
       </div>
     </div>
   );
 }
 
-function TransactionList({
-  title,
-  total,
-  event,
-  type,
-  autoLine,
-  items,
-}: {
-  title: string;
-  total: number;
-  event: CompEvent;
-  type: "expense" | "income";
-  autoLine: { label: string; amount: number };
-  items: EventTransaction[];
-}) {
+function Payments({ event, finance }: { event: CompEvent; finance: EventFinance }) {
+  const { summary, payers } = finance;
+  const price = event.price_amount || 0;
+  const reminder = {
+    title: event.title,
+    day: event.event_date ? formatSessionDay(event.event_date) : null,
+    time: event.start_time?.slice(0, 5) ?? null,
+    amount: formatRupiah(price),
+  };
+
   return (
-    <div className={CARD}>
-      <div className="flex items-baseline justify-between gap-3">
-        <div className="font-display font-bold text-lg">{title}</div>
-        <div className="font-display font-bold">{formatRupiah(total)}</div>
+    <div className={FINANCE_CARD}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-0.5">
+          <div className="font-display font-bold text-lg">Pembayaran peserta</div>
+          <p className="m-0 text-sm text-snow/65">
+            {event.type === "mabar" ? "Peserta dari Reclub dan web." : "Satu pembayaran per tim."} Tandai lunas saat uang masuk.
+          </p>
+        </div>
+        {price > 0 && payers.length > 0 &&
+          (summary.unpaidCount > 0 ? (
+            <Badge tone="coral">{summary.unpaidCount} belum bayar · {formatRupiah(summary.unpaidAmount)}</Badge>
+          ) : (
+            <Badge tone="win">Lunas semua</Badge>
+          ))}
       </div>
 
-      <div className="flex flex-col">
-        <div className={ROW}>
-          <span className="text-sm text-snow/85 min-w-0 truncate" title={autoLine.label}>{autoLine.label}</span>
-          <span className="font-semibold text-sm flex-none">{formatRupiah(autoLine.amount)}</span>
-        </div>
-        {items.map((t) => (
-          <div key={t.id} className={ROW}>
-            <span className="text-sm text-snow/85 min-w-0 truncate" title={t.label}>{t.label}</span>
-            <div className="flex items-center gap-2 flex-none">
-              <span className="font-semibold text-sm">{formatRupiah(t.amount)}</span>
-              <InlineDelete action={deleteEventTransaction} id={t.id} name={t.label} noun={type === "expense" ? "pengeluaran" : "pemasukan"} />
+      {price <= 0 ? (
+        <p className="m-0 py-3 text-sm text-snow/65">Event ini gratis, tidak ada pembayaran peserta. Isi harga lewat Edit event.</p>
+      ) : payers.length === 0 ? (
+        <p className="m-0 py-3 text-sm text-snow/65">Belum ada peserta.</p>
+      ) : (
+        // a narrow screen with the md layout scrolls the table sideways instead of squeezing the columns
+        <div className="overflow-x-auto">
+          <div className="flex flex-col md:min-w-[50rem]">
+            <div className={`${PAY_GRID} hidden md:grid pb-2 border-b border-snow/10 text-xs tracking-caps uppercase text-snow/55`}>
+              <span>{event.type === "mabar" ? "Pemain" : "Tim"}</span>
+              <span>Harga</span>
+              <span>Status</span>
+              <span>Metode</span>
+              <span>Tanggal</span>
+              <span className="text-right">Aksi</span>
             </div>
+            {payers.map((p) => (
+              <PaymentRow key={p.key} eventId={event.id} payer={p} price={price} reminder={reminder} />
+            ))}
           </div>
-        ))}
-      </div>
-
-      <ActionForm action={addEventTransaction} successText={false} className="flex gap-2 items-end pt-1">
-        <input type="hidden" name="event_id" value={event.id} />
-        <input type="hidden" name="type" value={type} />
-        <div className="flex-1 min-w-0">
-          <div className="label">Nama</div>
-          <input className="field" name="label" placeholder={type === "expense" ? "Bola, konsumsi, dll" : "Sponsor, dll"} required />
         </div>
-        <div className="w-32 flex-none">
-          <div className="label">Nominal (Rp)</div>
-          <input className="field" type="number" min={0} step={1000} name="amount" required />
-        </div>
-        <button type="submit" className="btn min-h-11 px-4.5">Tambah</button>
-      </ActionForm>
+      )}
     </div>
+  );
+}
+
+const paidDate = (iso: string) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", timeZone: "Asia/Jakarta" }).format(new Date(iso));
+const ROW_BOX = "py-3 border-b border-snow/8 last:border-b-0 text-sm";
+
+function PaymentRow({
+  eventId,
+  payer,
+  price,
+  reminder,
+}: {
+  eventId: string;
+  payer: PayerRow;
+  price: number;
+  reminder: { title: string; day: string | null; time: string | null; amount: string };
+}) {
+  const name = <span className="font-semibold min-w-0 truncate col-span-2 md:col-span-1" title={payer.name}>{payer.name}</span>;
+
+  if (payer.payment) {
+    const pm = payer.payment;
+    return (
+      <div className={`${PAY_GRID} ${ROW_BOX}`}>
+        {name}
+        <span>{formatRupiah(pm.amount)}</span>
+        <span><Badge tone="win">Lunas</Badge></span>
+        <span className="text-snow/80">{PAYMENT_METHOD_LABEL[pm.method] ?? pm.method}</span>
+        <span className="text-snow/70">{paidDate(pm.paid_at)}</span>
+        <ActionForm action={cancelPayment} successText="Pembayaran dibatalkan" className="flex justify-end col-span-2 md:col-span-1">
+          <input type="hidden" name="id" value={pm.id} />
+          <button type="submit" className="btn min-h-9 px-3.5 text-sm">Batalkan</button>
+        </ActionForm>
+      </div>
+    );
+  }
+
+  const waLink = paymentReminderWaLink({ phone: payer.whatsapp, name: payer.name, ...reminder });
+  return (
+    <ActionForm action={markPayerPaid} successText="Ditandai lunas" className={`${PAY_GRID} ${ROW_BOX}`}>
+      <input type="hidden" name="event_id" value={eventId} />
+      <input type="hidden" name="name" value={payer.name} />
+      <input type="hidden" name="player_id" value={payer.playerId ?? ""} />
+      <input type="hidden" name="reclub_user_id" value={payer.reclubUserId ?? ""} />
+      <input type="hidden" name="team_id" value={payer.teamId ?? ""} />
+      {name}
+      <span>{formatRupiah(price)}</span>
+      <span><Badge tone="coral">Belum bayar</Badge></span>
+      <select name="method" required defaultValue="" aria-label={`Metode bayar ${payer.name}`} className="field min-h-9 py-1.5 text-sm">
+        <option value="" disabled>Pilih metode</option>
+        {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABEL[m]}</option>)}
+      </select>
+      <span className="text-snow/50">—</span>
+      <span className="flex justify-end gap-2 col-span-2 md:col-span-1">
+        <button type="submit" className="btn btn-volt min-h-9 px-3.5 text-sm whitespace-nowrap">Tandai lunas</button>
+        {waLink ? (
+          <a href={waLink} target="_blank" rel="noopener noreferrer" className="btn min-h-9 px-3.5 text-sm no-underline whitespace-nowrap">Ingatkan via WA</a>
+        ) : (
+          <span title="Nomor WhatsApp pemain belum diisi" className="btn min-h-9 px-3.5 text-sm whitespace-nowrap opacity-45 cursor-not-allowed">Ingatkan via WA</span>
+        )}
+      </span>
+    </ActionForm>
   );
 }

@@ -20,7 +20,7 @@ import { LEVEL_PIN } from "@/lib/coaching";
 import { PersiapanTab } from "@/components/admin/event/prep/PersiapanTab";
 import { loadPrepOptions } from "@/app/admin/events/_prep";
 import { loadDuplicateInfo } from "@/app/admin/events/_duplicate";
-import { getParticipantCount } from "@/app/admin/events/_event";
+import { loadEventFinance } from "@/app/admin/events/_finance";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { CompEvent, Court, CourtHourRate } from "@/lib/database.types";
@@ -75,7 +75,8 @@ export default async function EventDetailPage({
 
   return (
     <div className="flex flex-col gap-5">
-      {event.status !== "finished" && <EventRealtime eventId={event.id} />}
+      {/* Keuangan only changes through the admin's own actions (they revalidate), so it isn't polled */}
+      {event.status !== "finished" && section !== "keuangan" && <EventRealtime eventId={event.id} />}
       <EventHeader
         event={event}
         dateLine={dateLineStr || "Belum ada jadwal"}
@@ -133,20 +134,8 @@ async function AsyncKeuanganContent({
 }) {
   const supabase = await createClient();
   const eventCourts = allCourts.filter((c) => event.court_ids.includes(c.id));
-  const [{ data: transactions }, participantCount] = await Promise.all([
-    supabase.from("event_transactions").select("*").eq("event_id", event.id).order("created_at"),
-    getParticipantCount(supabase, event),
-  ]);
-
-  return (
-    <KeuanganTab
-      event={event}
-      courts={eventCourts}
-      hourRates={hourRates}
-      transactions={transactions ?? []}
-      participantCount={participantCount}
-    />
-  );
+  const finance = await loadEventFinance(supabase, event, eventCourts, hourRates);
+  return <KeuanganTab event={event} finance={finance} />;
 }
 
 /** Streaming tab content: Persiapan */

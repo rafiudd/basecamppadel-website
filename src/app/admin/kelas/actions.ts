@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireAdminOrCoach } from "@/lib/auth";
 import { guard, str, int, intOrNull } from "@/lib/server/action";
 import type { ClassCategory } from "@/lib/database.types";
+import { checkSchedule } from "@/lib/classSchedule";
 
 function slugify(text: string): string {
   return text
@@ -104,30 +105,45 @@ export async function saveClass(prevState: any, fd: FormData) {
   redirect(`/admin/kelas/${finalId}`);
 }
 
-/** Add a new schedule to a class */
+/**
+ * Add a new schedule to a class. The admin picks one date per session, a start/end time and the
+ * courts; the text labels (`dates_label`, `time_range`) the public page and reminders show are made
+ * from those, and `start_date` is the first session.
+ */
 export async function addClassSchedule(prevState: any, fd: FormData) {
   const classId = str(fd, "class_id");
-  const datesLabel = str(fd, "dates_label");
-  const timeRange = str(fd, "time_range");
   const coachId = str(fd, "coach_id") || null;
   const venueId = str(fd, "venue_id") || null;
-  const startDate = str(fd, "start_date") || new Date().toISOString().slice(0, 10);
   const customCapacity = intOrNull(fd, "custom_capacity");
+  const startTime = str(fd, "start_time");
+  const endTime = str(fd, "end_time");
 
-  if (!classId || !datesLabel || !timeRange) {
+  if (!classId) {
     return { error: "Data jadwal belum lengkap" };
   }
 
   return await guard(async () => {
     await requireAdminOrCoach();
     const supabase = await createClient();
+    const { data: cls } = await supabase.from("classes").select("total_sessions").eq("id", classId).maybeSingle();
+    if (!cls) throw new Error("Kelas tidak ditemukan.");
+    const checked = checkSchedule(
+      { dates: fd.getAll("session_dates").map(String), startTime, endTime },
+      Math.max(1, Number(cls.total_sessions) || 1),
+    );
+    if ("error" in checked) throw new Error(checked.error);
+
     const { error } = await supabase.from("class_schedules").insert({
       class_id: classId,
-      dates_label: datesLabel,
-      time_range: timeRange,
+      dates_label: checked.datesLabel,
+      time_range: checked.timeRange,
+      session_dates: checked.dates,
+      start_time: startTime,
+      end_time: endTime,
+      court_ids: venueId ? fd.getAll("court_ids").map(String).filter(Boolean) : [],
       coach_id: coachId,
       venue_id: venueId,
-      start_date: startDate,
+      start_date: checked.startDate,
       custom_capacity: customCapacity,
       status: "active",
     });

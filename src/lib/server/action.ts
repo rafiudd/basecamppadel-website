@@ -65,3 +65,10 @@ export const intOrNull = (fd: FormData, k: string) => {
   const v = str(fd, k);
   return v === "" ? null : Number(v);
 };
+
+/** A manual Keuangan line from the "Tambah" form (event or class schedule). */
+export function financeLineFromForm(fd: FormData): { type: "expense" | "income"; label: string; amount: number } {
+  const label = str(fd, "label");
+  if (!label) throw new Error("Isi nama pengeluaran/pemasukan.");
+  return { type: str(fd, "type") === "income" ? "income" : "expense", label, amount: Math.max(0, Number(str(fd, "amount")) || 0) };
+}
