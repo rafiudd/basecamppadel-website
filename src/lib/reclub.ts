@@ -125,6 +125,7 @@ export type ReclubMeet = {
   code: string;
   url: string;
   name: string;
+  description: string;
   /** Local date/time in the meet's timezone (YYYY-MM-DD, HH:MM). */
   date: string;
   time: string;
@@ -196,6 +197,7 @@ export function readReclubMeet(payload: unknown, code: string): ReclubMeet {
     code,
     url: reclubMeetUrl(code),
     name: str(meet.name),
+    description: str(meet.notes),
     date,
     time,
     durationHours: Math.max(0.5, Math.round(((num(meet.duration) ?? 7200) / 3600) * 2) / 2),
@@ -411,4 +413,47 @@ export function matchReclubPlayers(
     } else out.set(r.reclubUserId, { playerId: null, how: "none" });
   }
   return out;
+}
+
+/**
+ * Best-effort venue auto-match from Reclub's `venue.name` (e.g. "East Padel House Purwokerto")
+ * to our `venues` table (e.g. "East Padel House"): exact normalized match first, then substring containment.
+ */
+export function matchVenueByName<V extends { id: string; name: string }>(
+  reclubVenueName: string,
+  venues: V[],
+): string | null {
+  const target = normalizeName(reclubVenueName);
+  if (target.length < 3) return null;
+  let bestId: string | null = null;
+  let bestScore = 0;
+  for (const v of venues) {
+    const key = normalizeName(v.name);
+    if (key.length < 3) continue;
+    if (key === target) return v.id;
+    let score = 0;
+    if (target.includes(key) || key.includes(target)) {
+      score = Math.min(key.length, target.length);
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestId = v.id;
+    }
+  }
+  return bestId;
+}
+
+/**
+ * Best-effort mabar format suggestion from Reclub's `sportFormatId` + meet title
+ * (e.g. "Basecamp Mexicano Battle" often has sportFormatId=97 on Reclub, so title keywords help).
+ */
+export function inferMabarFormat(meet: {
+  formatHint: "americano" | "mexicano" | "fixed_americano" | null;
+  name: string;
+}): "americano" | "mexicano" | "fixed_americano" | "fixed_mexicano" {
+  const lower = meet.name.toLowerCase();
+  const mentionsFixed = /\bfix(ed)?\b|\bpartner\b|\bpasangan\b/.test(lower);
+  if (lower.includes("mexicano")) return mentionsFixed ? "fixed_mexicano" : "mexicano";
+  if (lower.includes("americano")) return mentionsFixed ? "fixed_americano" : "americano";
+  return meet.formatHint ?? "americano";
 }

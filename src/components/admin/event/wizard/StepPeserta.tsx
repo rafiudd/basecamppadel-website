@@ -20,12 +20,28 @@ export function StepPeserta({ w, players }: { w: EventWizard; players: PlayerSum
   return (
     <StepSection title="Peserta" sub={sub}>
       <div className="flex items-center justify-between gap-3 flex-wrap rounded-xl bg-snow/6 px-4 py-3">
-        <span className="text-caption text-snow/75">Peserta sudah daftar di Reclub? Ambil sekaligus, tanpa input satu-satu.</span>
-        <button type="button" onClick={() => setReclubOpen(true)} className="btn min-h-10 px-3.5 py-2 tracking-button whitespace-nowrap">Ambil dari Reclub</button>
+        <span className="text-caption text-snow/75">
+          {w.reclub.preview ? (
+            w.reclub.preview.unlinkedConfirmedCount > 0 ? (
+              <>
+                Tertaut ke Reclub <strong>{w.reclub.preview.code}</strong> ·{" "}
+                <strong className="text-volt">{w.reclub.preview.unlinkedConfirmedCount} peserta confirmed</strong> belum tertaut ke pemain web.
+              </>
+            ) : (
+              <>Tertaut ke Reclub <strong>{w.reclub.preview.code}</strong>. Kamu bisa cek atau impor ulang peserta dari meet ini.</>
+            )
+          ) : (
+            "Peserta sudah daftar di Reclub? Ambil sekaligus, tanpa input satu-satu."
+          )}
+        </span>
+        <button type="button" onClick={() => setReclubOpen(true)} className="btn btn-volt min-h-10 px-3.5 py-2 tracking-button whitespace-nowrap text-xs">
+          {w.reclub.preview ? "Cocokkan peserta Reclub" : "Ambil dari Reclub"}
+        </button>
       </div>
       {reclubOpen && (
         <ReclubImportModal
           players={players}
+          initialCode={w.reclub.code || undefined}
           teamNote={w.usesPairs ? "Peserta berpasangan di Reclub otomatis dimasukkan ke satu tim." : undefined}
           onClose={() => setReclubOpen(false)}
           onImport={(result) => toast.success(w.importReclub(result))}

@@ -3,7 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   decodeNuxtPayload,
+  inferMabarFormat,
   matchReclubPlayers,
+  matchVenueByName,
   normalizeName,
   parseReclubMeetCode,
   placeInPairs,
@@ -224,4 +226,21 @@ test("nama mirip: sama persis dulu, lalu kata utuh, lalu kata pertama; kata pend
   assert.deepEqual(similarPlayers(["erick"], players, 5).map((p) => p.id), ["b", "c", "a"]);
   assert.deepEqual(similarPlayers(["Al"], [{ id: "x", name: "Al Fatih" }]), []);
   assert.deepEqual(similarPlayers(["Zaki", "budi"], players).map((p) => p.id), ["e"]);
+});
+
+test("matchVenueByName: exact match first, then substring match, else null", () => {
+  const venues = [
+    { id: "v1", name: "East Padel House" },
+    { id: "v2", name: "Padel Hubz" },
+  ];
+  assert.equal(matchVenueByName("East Padel House Purwokerto", venues), "v1");
+  assert.equal(matchVenueByName("Padel Hubz", venues), "v2");
+  assert.equal(matchVenueByName("Unknown Club", venues), null);
+});
+
+test("inferMabarFormat: title keywords override generic Reclub sportFormatId", () => {
+  assert.equal(inferMabarFormat({ formatHint: "fixed_americano", name: "Basecamp Mexicano Battle" }), "mexicano");
+  assert.equal(inferMabarFormat({ formatHint: "fixed_americano", name: "Fixed Partner Mexicano" }), "fixed_mexicano");
+  assert.equal(inferMabarFormat({ formatHint: "americano", name: "Mabar Pagi" }), "americano");
+  assert.equal(inferMabarFormat({ formatHint: null, name: "Mabar Santai" }), "americano");
 });

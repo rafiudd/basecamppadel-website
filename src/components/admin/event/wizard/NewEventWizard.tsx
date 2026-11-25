@@ -10,7 +10,7 @@ import { StepType } from "./StepType";
 import { StepFormat } from "./StepFormat";
 import { StepPeserta } from "./StepPeserta";
 import { StepDetail } from "./StepDetail";
-import { StepReclub } from "./StepReclub";
+import { StepReclubStart } from "./StepReclubStart";
 import { ErrorText } from "./StepFormat";
 import { StepSection } from "./parts";
 import { PrepFields } from "@/components/admin/event/prep/PrepFields";
@@ -18,17 +18,17 @@ import { prepContext, coachConfirmWaLink, type CoachOption } from "@/lib/eventPr
 import { formatSessionDay } from "@/lib/format";
 
 const STEPS: { n: Step; label: string }[] = [
-  { n: 1, label: "Tipe" },
-  { n: 2, label: "Format" },
-  { n: 3, label: "Peserta" },
-  { n: 4, label: "Detail & poin" },
-  { n: 5, label: "Persiapan" },
-  { n: 6, label: "Reclub" },
+  { n: 1, label: "Reclub" },
+  { n: 2, label: "Tipe" },
+  { n: 3, label: "Format" },
+  { n: 4, label: "Peserta" },
+  { n: 5, label: "Detail & poin" },
+  { n: 6, label: "Persiapan" },
 ];
 
 /**
- * Buat Event: Tipe → Format → Peserta → Detail & poin → Persiapan → Reclub, in order (no skipping ahead).
- * Steps 4–6 share one form (step 4 stays mounted, hidden, on steps 5–6); steps 1–3 post as hidden fields.
+ * Buat Event: Reclub (opsional) → Tipe → Format → Peserta → Detail & poin → Persiapan.
+ * Steps 5–6 share one form (step 5 stays mounted, hidden, on step 6); steps 1–4 post as hidden fields.
  */
 export function NewEventWizard({
   players,
@@ -51,7 +51,7 @@ export function NewEventWizard({
   reclubClubSlug?: string;
   initialLeague?: import("./useEventWizard").InitialLeagueContext;
 }) {
-  const w = useEventWizard({ players, courts, initialLeague });
+  const w = useEventWizard({ players, venues, courts, presets, initialLeague });
   const back = w.step > 1 && (
     <button type="button" onClick={() => w.back((w.step - 1) as Step)} className="btn min-h-11">← Kembali</button>
   );
@@ -64,24 +64,31 @@ export function NewEventWizard({
       />
       <Stepper w={w} />
 
-      {w.step === 1 && <StepType w={w} />}
-      {w.step === 2 && <StepFormat w={w} />}
-      {w.step === 3 && <StepPeserta w={w} players={w.players} />}
+      {w.step === 1 && <StepReclubStart w={w} clubSlug={reclubClubSlug} />}
+      {w.step === 2 && <StepType w={w} />}
+      {w.step === 3 && <StepFormat w={w} />}
+      {w.step === 4 && <StepPeserta w={w} players={w.players} />}
 
-      {w.step < 4 ? (
+      {w.step < 5 ? (
         <>
           <StepErrors messages={w.stepErrors} />
           <div className="flex justify-between gap-2">
             {back || <span />}
-            <button type="button" onClick={w.next} className="btn btn-volt min-h-11">Lanjut →</button>
+            <button type="button" onClick={w.next} className="btn btn-volt min-h-11">
+              {w.step === 1
+                ? w.reclub.preview
+                  ? "Lanjut dengan data ini →"
+                  : "Lewati, buat manual →"
+                : "Lanjut →"}
+            </button>
           </div>
         </>
       ) : (
-        // Capture runs before the form's own submit: Enter on step 4 moves on instead of creating, and
-        // the final submit is blocked while step 4 is incomplete.
+        // Capture runs before the form's own submit: Enter on step 5 moves on instead of creating, and
+        // the final submit is blocked while step 5 is incomplete.
         <div
           onSubmitCapture={(e) => {
-            if (w.step === 4 || w.step === 5) {
+            if (w.step === 5) {
               e.preventDefault();
               w.next();
             } else if (!w.canSubmit()) e.preventDefault();
@@ -90,22 +97,19 @@ export function NewEventWizard({
           <ActionForm action={createCompetition} successText="Event dibuat" className="flex flex-col gap-5">
             <EarlierStepsFields w={w} initialLeague={initialLeague} />
             <input type="hidden" name="prep" value={JSON.stringify(w.prep)} />
-            <div hidden={w.step !== 4}>
+            <input type="hidden" name="reclub_meet_code" value={w.reclub.code} />
+            <input type="hidden" name="reclub_auto_sync" value={w.reclub.code && w.reclub.autoSync ? "1" : "0"} />
+            <div hidden={w.step !== 5}>
               <StepDetail w={w} venues={venues} presets={presets} hourRates={hourRates} />
             </div>
-            {w.step === 5 && (
-              <StepPersiapan w={w} coaches={coaches} picOptions={picOptions} venues={venues} hourRates={hourRates} />
-            )}
             {w.step === 6 && (
-              <StepReclub w={w} venues={venues} coaches={coaches} clubSlug={reclubClubSlug} />
+              <StepPersiapan w={w} coaches={coaches} picOptions={picOptions} venues={venues} hourRates={hourRates} />
             )}
             <StepErrors messages={w.stepErrors} />
             <div className="flex justify-between gap-2">
               {back}
-              {/* Distinct keys: reusing one <button> would flip it to type="submit" while the "Lanjut"
-                  click is still being handled, and that same click would then create the event. */}
-              {w.step < 6 ? (
-                <button key={`next-${w.step}`} type="button" onClick={w.next} className="btn btn-volt min-h-11">Lanjut →</button>
+              {w.step === 5 ? (
+                <button key="next-5" type="button" onClick={w.next} className="btn btn-volt min-h-11">Lanjut →</button>
               ) : (
                 <button key="submit" type="submit" className="btn btn-coral text-ink min-h-11">Buat Event</button>
               )}

@@ -134,3 +134,85 @@ export async function syncReclubClub(supabase: DbClient, slug = RECLUB_CLUB_SLUG
     syncedAt: new Date().toISOString(),
   };
 }
+
+export type SyncEventResult = {
+  code: string;
+  confirmedCount: number;
+  participantCount: number;
+  addedToRoster: number;
+  syncedAt: string;
+};
+
+/**
+ * Shared sync logic for a single web event linked to a Reclub meet (used by BOTH the
+ * admin "Sinkron sekarang" buttons and the `/api/cron/reclub-sync` cron endpoint):
+ * 1. Pulls latest meet + all participant statuses into `reclub_meets` & `reclub_meet_participants`.
+ * 2. Updates `events.reclub_last_synced_at`.
+ * 3. While the event is still `draft` (Mabar), auto-adds any `confirmed` Reclub participants
+ *    who are already linked to a web `players` record into `gen_participants`.
+ */
+export async function syncEventFromReclub(
+  supabase: DbClient,
+  eventId: string,
+): Promise<SyncEventResult> {
+  const { data: ev, error: evErr } = await supabase
+    .from("events")
+    .select("id, type, status, gen_event_id, reclub_meet_code")
+    .eq("id", eventId)
+    .maybeSingle();
+  if (evErr) throw new Error(evErr.message);
+  if (!ev?.reclub_meet_code) throw new Error("Event ini belum tertaut ke meet Reclub.");
+
+  const res = await syncReclubMeetByCode(supabase, ev.reclub_meet_code);
+  const now = new Date().toISOString();
+
+  await supabase
+    .from("events")
+    .update({ reclub_last_synced_at: now })
+    .eq("id", eventId);
+
+  let addedToRoster = 0;
+
+  if (ev.status === "draft" && ev.type === "mabar" && ev.gen_event_id) {
+    const confirmedReclubIds = res.meet.participants
+      .filter((p) => p.status === "confirmed")
+      .map((p) => p.reclubUserId);
+
+    if (confirmedReclubIds.length > 0) {
+      const [{ data: linkedPlayers }, { data: existingRoster }] = await Promise.all([
+        supabase
+          .from("players")
+          .select("id, name, reclub_user_id")
+          .in("reclub_user_id", confirmedReclubIds),
+        supabase
+          .from("gen_participants")
+          .select("player_id")
+          .eq("event_id", ev.gen_event_id),
+      ]);
+
+      const alreadyInRoster = new Set(
+        (existingRoster ?? []).map((r) => r.player_id).filter(Boolean),
+      );
+      const toInsert = (linkedPlayers ?? [])
+        .filter((p) => !alreadyInRoster.has(p.id))
+        .map((p) => ({
+          event_id: ev.gen_event_id as string,
+          player_id: p.id,
+          display_name: p.name,
+        }));
+
+      if (toInsert.length > 0) {
+        const { error: insErr } = await supabase.from("gen_participants").insert(toInsert);
+        if (!insErr) addedToRoster = toInsert.length;
+      }
+    }
+  }
+
+  return {
+    code: res.meet.code,
+    confirmedCount: res.confirmedCount,
+    participantCount: res.participantCount,
+    addedToRoster,
+    syncedAt: now,
+  };
+}

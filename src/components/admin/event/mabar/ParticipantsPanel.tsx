@@ -1,13 +1,16 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { Badge } from "@/components/ui/Badge";
 import { compactInputClass } from "@/components/ui/Field";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { toast } from "@/components/ui/Toast";
 import { Spinner } from "@/components/ui/Spinner";
+import { unwrap } from "@/lib/actionState";
 import { addMabarWalkIn, removeMabarParticipant, setMabarCheckIn, setParticipantCourt, substituteMabarPlayer } from "@/app/admin/events/mabar-actions";
+import { syncEventReclubAction } from "@/app/admin/events/reclub-actions";
 import { isFixedFormat } from "@/lib/eventFormats";
 import { mabarUnits } from "@/lib/mabar";
 import type { CompEvent, GenParticipant } from "@/lib/database.types";
@@ -28,12 +31,27 @@ export function ParticipantsPanel({
   started: boolean;
   defaultOpen: boolean;
 }) {
+  const router = useRouter();
+  const [syncing, startSync] = useTransition();
   const fixed = isFixedFormat(event.mabar_format);
   const locked = event.status === "finished";
   const taken = new Set(participants.filter((p) => p.active && p.player_id).map((p) => p.player_id));
   const free = players.filter((p) => !taken.has(p.id));
   const active = participants.filter((p) => p.active);
   const here = active.filter((p) => p.checked_in).length;
+
+  const handleSyncReclub = () => {
+    startSync(async () => {
+      try {
+        const res = unwrap(await syncEventReclubAction(event.id));
+        const rosterNote = res.addedToRoster > 0 ? `, +${res.addedToRoster} masuk roster` : "";
+        toast.success(`Sinkron Reclub selesai (${res.confirmedCount} confirmed${rosterNote}).`);
+        router.refresh();
+      } catch (e: unknown) {
+        toast.error(e instanceof Error ? e.message : "Gagal sinkron Reclub.");
+      }
+    });
+  };
 
   return (
     <details open={defaultOpen} className="bg-ink-3 rounded-card px-4.5 py-3.5 group">
@@ -44,8 +62,29 @@ export function ParticipantsPanel({
             {here} dari {active.length} sudah check-in{event.quota ? ` · kuota ${event.quota}` : ""} · {started ? "ganti pemain berlaku mulai ronde berikutnya" : "jadwal dibuat dari yang sudah check-in"}
           </div>
         </div>
-        <span className="text-caption font-semibold text-snow/80 group-open:hidden">Tampilkan</span>
-        <span className="text-caption font-semibold text-snow/80 hidden group-open:inline">Sembunyikan</span>
+        <div className="flex items-center gap-2">
+          {event.reclub_meet_code && !locked && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                handleSyncReclub();
+              }}
+              disabled={syncing}
+              className="btn btn-volt text-xs py-1.5 px-3"
+            >
+              {syncing ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <Spinner label={null} /> Sinkron…
+                </span>
+              ) : (
+                "Sinkron Reclub"
+              )}
+            </button>
+          )}
+          <span className="text-caption font-semibold text-snow/80 group-open:hidden">Tampilkan</span>
+          <span className="text-caption font-semibold text-snow/80 hidden group-open:inline">Sembunyikan</span>
+        </div>
       </summary>
 
       <div className="flex flex-col mt-2">
