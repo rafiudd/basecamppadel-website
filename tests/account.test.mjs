@@ -1,7 +1,7 @@
 // Run: npm test  (node --test with TypeScript type stripping)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accountStep, formatWhatsapp, normalizeWhatsapp, safeNext, stepPath } from "../src/lib/accountRules.ts";
+import { accountStep, formatWhatsapp, isAdminPath, normalizeWhatsapp, safeNext, stepPath } from "../src/lib/accountRules.ts";
 
 test("normalizeWhatsapp: common Indonesian spellings become 628…", () => {
   assert.equal(normalizeWhatsapp("0812-3456-7890"), "6281234567890");
@@ -108,4 +108,11 @@ test("canOpenAdminPath: coach hanya coaching, score keeper hanya live, admin sem
   assert.ok(canOpenAdminPath("scorekeeper", "/admin/live/quick"));
   assert.ok(!canOpenAdminPath("scorekeeper", "/admin/events/1"));
   assert.ok(!canOpenAdminPath("scorekeeper", "/admin/users/scorekeeper"));
+});
+
+test("isAdminPath: /admin and below only", () => {
+  assert.equal(isAdminPath("/admin"), true);
+  assert.equal(isAdminPath("/admin/events/abc"), true);
+  assert.equal(isAdminPath("/administrasi"), false);
+  assert.equal(isAdminPath("/"), false);
 });

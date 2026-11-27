@@ -1,7 +1,7 @@
 // Run: npm test  (node --test with TypeScript type stripping)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildMonthRecap, monthBounds, monthLabel, monthName, shortDate, monthWeeks, parseMonth, shiftMonth, shortRupiah, sortRecapRows } from "../src/lib/financeRecap.ts";
+import { buildMonthRecap, monthBounds, monthLabel, monthName, monthYear, recapHref, shortDate, monthWeeks, parseMonth, shiftMonth, shortRupiah, sortRecapRows, toMonth } from "../src/lib/financeRecap.ts";
 
 const ev = (over) => ({ id: "e", href: "/x", title: "Mabar", date: "2026-11-02", venue: null, type: "mabar", payers: 7, income: 630000, expense: 480000, net: 150000, unpaidCount: 0, unpaidAmount: 0, ...over });
 
@@ -75,4 +75,15 @@ test("sortRecapRows: by column both ways, ties by date", () => {
   assert.deepEqual(sortRecapRows(rows, "net", -1).map((e) => e.id), ["b", "c", "a"]);
   assert.deepEqual(sortRecapRows(rows, "net", 1).map((e) => e.id), ["c", "a", "b"]);
   assert.deepEqual(rows.map((e) => e.id), ["a", "b", "c"]);
+});
+
+test("monthYear / toMonth: year of a month key, and a key from year + 0-based month", () => {
+  assert.equal(monthYear("2026-11"), 2026);
+  assert.equal(toMonth(2026, 10), "2026-11");
+  assert.equal(toMonth(2027, 0), "2027-01");
+});
+
+test("recapHref: the recap on a month, or this month without one", () => {
+  assert.equal(recapHref("2026-11"), "/admin/keuangan?month=2026-11");
+  assert.equal(recapHref(), "/admin/keuangan");
 });

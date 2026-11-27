@@ -637,7 +637,7 @@ function TabPill({
       onClick={onClick}
       className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
         active
-          ? "bg-volt text-ink-1"
+          ? "bg-volt text-ink"
           : "bg-ink-3 text-snow/75 hover:text-snow border border-snow/10"
       }`}
     >

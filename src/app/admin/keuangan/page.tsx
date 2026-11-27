@@ -7,7 +7,7 @@ import { ExportRecapButton } from "@/components/admin/keuangan/ExportRecapButton
 import { MonthSelect } from "@/components/admin/keuangan/MonthSelect";
 import { RecapEventTable } from "@/components/admin/keuangan/RecapEventTable";
 import { formatRupiah } from "@/lib/format";
-import { monthLabel, monthName, parseMonth, shiftMonth } from "@/lib/financeRecap";
+import { monthLabel, monthName, parseMonth, recapHref, shiftMonth } from "@/lib/financeRecap";
 import { loadMonthRecap } from "./_recap";
 
 /** Keuangan: income, expense and profit of every Mabar and Kompetisi event and every Kelas schedule, per month. */
@@ -23,10 +23,13 @@ export default async function KeuanganPage({ searchParams }: { searchParams: Pro
       <PageHeader
         title="Keuangan"
         description="Pemasukan, pengeluaran, dan laba semua event (Mabar, Kompetisi) dan Kelas per bulan."
-        actions={<ExportRecapButton month={month} events={events} recap={recap} />}
       />
 
-      <MonthNav month={month} current={thisMonth} />
+      {/* month nav on the left, export on the same row so both line up */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <MonthNav month={month} current={thisMonth} />
+        <ExportRecapButton month={month} events={events} recap={recap} />
+      </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <FinanceStat
@@ -91,11 +94,11 @@ function MonthNav({ month, current }: { month: string; current: string }) {
   const arrow = "btn min-h-11 w-11 px-0 no-underline text-lg";
   return (
     <nav aria-label="Pilih bulan" className="flex items-center gap-2">
-      <Link href={`/admin/keuangan?month=${shiftMonth(month, -1)}`} aria-label="Bulan sebelumnya" className={arrow}>‹</Link>
+      <Link href={recapHref(shiftMonth(month, -1))} aria-label="Bulan sebelumnya" className={arrow}>‹</Link>
       <MonthSelect month={month} current={current} />
-      <Link href={`/admin/keuangan?month=${shiftMonth(month, 1)}`} aria-label="Bulan berikutnya" className={arrow}>›</Link>
+      <Link href={recapHref(shiftMonth(month, 1))} aria-label="Bulan berikutnya" className={arrow}>›</Link>
       {month !== current && (
-        <Link href="/admin/keuangan" className="text-sm text-snow/70 hover:text-volt ml-2">Bulan ini</Link>
+        <Link href={recapHref()} className="text-sm text-snow/70 hover:text-volt ml-2">Bulan ini</Link>
       )}
     </nav>
   );

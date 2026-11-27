@@ -6,8 +6,9 @@ import { PAYMENT_METHOD_LABEL, PAYMENT_METHODS, paymentReminderWaLink, type Even
 import { addEventTransaction, cancelPayment, deleteEventTransaction, markPayerPaid } from "@/app/admin/events/finance-actions";
 import type { CompEvent } from "@/lib/database.types";
 
-/** Pemain · Harga · Status · Metode · Tanggal · Aksi */
-const PAY_GRID = "grid grid-cols-2 md:grid-cols-[minmax(7rem,1.4fr)_6rem_6.5rem_minmax(8.5rem,1fr)_4rem_16.5rem] items-center gap-x-3 gap-y-2";
+/** Pemain · Harga · Status · Tanggal · Metode · Aksi — the paid date sits with the status, the method
+ *  picker right before the buttons that use it. */
+const PAY_GRID = "grid grid-cols-2 md:grid-cols-[minmax(7rem,1.4fr)_6rem_6.5rem_4.5rem_minmax(8.5rem,1fr)_19rem] items-center gap-x-3 gap-y-2";
 
 /** Keuangan tab: totals, who has paid, and the expense/income lines (data from loadEventFinance). */
 export function KeuanganTab({ event, finance }: { event: CompEvent; finance: EventFinance }) {
@@ -72,14 +73,14 @@ function Payments({ event, finance }: { event: CompEvent; finance: EventFinance 
         <p className="m-0 py-3 text-sm text-snow/65">Belum ada peserta.</p>
       ) : (
         // a narrow screen with the md layout scrolls the table sideways instead of squeezing the columns
-        <div className="overflow-x-auto">
-          <div className="flex flex-col md:min-w-[50rem]">
+        <div className="overflow-x-auto mt-2">
+          <div className="flex flex-col md:min-w-[56rem]">
             <div className={`${PAY_GRID} hidden md:grid pb-2 border-b border-snow/10 text-xs tracking-caps uppercase text-snow/55`}>
               <span>{event.type === "mabar" ? "Pemain" : "Tim"}</span>
               <span>Harga</span>
               <span>Status</span>
-              <span>Metode</span>
               <span>Tanggal</span>
+              <span>Metode</span>
               <span className="text-right">Aksi</span>
             </div>
             {payers.map((p) => (
@@ -115,8 +116,8 @@ function PaymentRow({
         {name}
         <span>{formatRupiah(pm.amount)}</span>
         <span><Badge tone="win">Lunas</Badge></span>
-        <span className="text-snow/80">{PAYMENT_METHOD_LABEL[pm.method] ?? pm.method}</span>
         <span className="text-snow/70">{paidDate(pm.paid_at)}</span>
+        <span className="text-snow/80">{PAYMENT_METHOD_LABEL[pm.method] ?? pm.method}</span>
         <ActionForm action={cancelPayment} successText="Pembayaran dibatalkan" className="flex justify-end col-span-2 md:col-span-1">
           <input type="hidden" name="id" value={pm.id} />
           <button type="submit" className="btn min-h-9 px-3.5 text-sm">Batalkan</button>
@@ -136,11 +137,11 @@ function PaymentRow({
       {name}
       <span>{formatRupiah(price)}</span>
       <span><Badge tone="coral">Belum bayar</Badge></span>
+      <span className="text-snow/50">—</span>
       <select name="method" required defaultValue="" aria-label={`Metode bayar ${payer.name}`} className="field min-h-9 py-1.5 text-sm">
         <option value="" disabled>Pilih metode</option>
         {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABEL[m]}</option>)}
       </select>
-      <span className="text-snow/50">—</span>
       <span className="flex justify-end gap-2 col-span-2 md:col-span-1">
         <button type="submit" className="btn btn-volt min-h-9 px-3.5 text-sm whitespace-nowrap">Tandai lunas</button>
         {waLink ? (
