@@ -395,7 +395,7 @@ export function CrmBoardClient({ cards, upcomingMabar }: Props) {
                             done
                               ? "bg-win/25 text-win-soft"
                               : isCurrent
-                              ? "bg-volt text-ink-1"
+                              ? "bg-volt text-ink"
                               : "bg-snow/10 text-snow/45"
                           }`}
                         >
@@ -622,7 +622,7 @@ function FilterPill({
       onClick={onClick}
       className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
         active
-          ? "bg-volt text-ink-1"
+          ? "bg-volt text-ink"
           : "bg-ink-3 text-snow/75 hover:text-snow border border-snow/10"
       }`}
     >

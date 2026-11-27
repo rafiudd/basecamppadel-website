@@ -5,11 +5,26 @@
  */
 
 const MONTHS_LONG = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+export const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
 /** "2026-11" from the `?month=` param, or `fallback` (this month, WIB) when missing or malformed. */
 export function parseMonth(param: string | null | undefined, fallback: string): string {
   return param && /^\d{4}-(0[1-9]|1[0-2])$/.test(param) ? param : fallback;
+}
+
+/** The Keuangan recap page, on `month` ("2026-11") or this month when omitted. */
+export function recapHref(month?: string): string {
+  return month ? `/admin/keuangan?month=${month}` : "/admin/keuangan";
+}
+
+/** "2026-11" → 2026 */
+export function monthYear(month: string): number {
+  return Number(month.slice(0, 4));
+}
+
+/** 2026 + 10 (0-based, as MONTHS_SHORT is indexed) → "2026-11" */
+export function toMonth(year: number, monthIndex: number): string {
+  return `${year}-${String(monthIndex + 1).padStart(2, "0")}`;
 }
 
 /** "2026-11" + 1 → "2026-12"; crosses years. */

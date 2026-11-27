@@ -7,6 +7,10 @@ export const inputClass =
 export const compactInputClass =
   "border-none rounded-lg bg-snow/10 text-snow text-sm min-h-10 box-border outline-none focus:ring-2 focus:ring-inset focus:ring-volt disabled:opacity-60";
 
+/** Soft grey secondary button (no outline) for in-card actions: "+ Tambah …", "Bulan ini". Add the size. */
+export const softButtonClass =
+  "rounded-lg border-none bg-snow/6 text-sm font-bold text-snow/85 hover:bg-snow/10 hover:text-snow cursor-pointer transition-colors";
+
 export const labelClass = "block text-xs tracking-caps text-snow/65 uppercase mb-2";
 
 /** Red outline for a field that still has to be filled (wins over the yellow focus ring). */

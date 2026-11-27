@@ -165,7 +165,7 @@ function ParticipantRow({
             disabled={locked || courtPending}
             onChange={(e) => setCourt(e.target.value === "" ? null : Number(e.target.value))}
             aria-label={`Court untuk ${p.display_name}`}
-            className={`${compactInputClass} px-2 py-1 text-caption flex-none w-24`}
+            className={`${compactInputClass} pl-2.5 py-1 text-caption flex-none`}
           >
             <option value="">Gabungan</option>
             {Array.from({ length: courtCount }, (_, i) => i + 1).map((n) => (

@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { NumberInput } from "@/components/ui/NumberInput";
+import { softButtonClass } from "@/components/ui/Field";
 import type { ActionState } from "@/lib/actionState";
 
-/** "+ Tambah pengeluaran": a link that opens the add form; it closes again after a successful add. */
+/** "+ Tambah pengeluaran": a soft grey full-width button that opens the add form; it closes again after a successful add. */
 export function AddFinanceLine({
   type,
   hidden,
@@ -20,8 +21,13 @@ export function AddFinanceLine({
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="self-start bg-transparent border-none p-0 text-sm font-semibold text-volt hover:underline cursor-pointer">
-        {expense ? "+ Tambah pengeluaran" : "+ Tambah pemasukan (sponsor, sewa raket…)"}
+      // a real (soft grey "add row") button, not a text link — the examples live in the form's placeholder
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={`${softButtonClass} w-full min-h-10 px-4`}
+      >
+        {expense ? "+ Tambah pengeluaran" : "+ Tambah pemasukan"}
       </button>
     );
   }

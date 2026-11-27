@@ -16,11 +16,16 @@ const PAGE_SIZE = 10;
 const COLUMNS: { key: RecapSortKey; label: string; right?: boolean; firstDir: 1 | -1 }[] = [
   { key: "date", label: "Tanggal", firstDir: 1 },
   { key: "title", label: "Event", firstDir: 1 },
+  { key: "unpaid", label: "Pembayaran", firstDir: -1 },
   { key: "income", label: "Pemasukan", right: true, firstDir: -1 },
   { key: "expense", label: "Pengeluaran", right: true, firstDir: -1 },
   { key: "net", label: "Laba", right: true, firstDir: -1 },
-  { key: "unpaid", label: "Pembayaran", firstDir: -1 },
 ];
+
+/** Desktop table: the "No." column + the sortable ones. */
+const TABLE_COLS = COLUMNS.length + 1;
+/** The total row's label covers every column before the first figure (No. · Tanggal · Event). */
+const TOTAL_LABEL_SPAN = COLUMNS.findIndex((c) => c.key === "unpaid") + 1;
 
 /** Phone: column + direction in one select value, "key:dir". */
 type MobileSort = `${RecapSortKey}:${1 | -1}`;
@@ -58,7 +63,8 @@ export function RecapEventTable({
 
   const totalPages = Math.max(1, Math.ceil(events.length / PAGE_SIZE));
   const current = Math.min(page, totalPages);
-  const rows = sortRecapRows(events, sort.key, sort.dir).slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const offset = (current - 1) * PAGE_SIZE; // numbering continues across pages
+  const rows = sortRecapRows(events, sort.key, sort.dir).slice(offset, offset + PAGE_SIZE);
 
   const sortBy = (key: RecapSortKey, dir?: 1 | -1) => {
     const col = COLUMNS.find((c) => c.key === key)!;
@@ -86,6 +92,7 @@ export function RecapEventTable({
       <table className="hidden md:table w-full border-collapse text-sm">
         <thead>
           <tr className="text-left text-xs text-snow/65 uppercase tracking-table">
+            <th className="py-2 pl-2 pr-4 w-14 text-left font-semibold">No.</th>
             {COLUMNS.map((c) => (
               <SortableTh
                 key={c.key}
@@ -93,14 +100,15 @@ export function RecapEventTable({
                 active={sort.key === c.key}
                 dir={sort.dir}
                 onSort={() => sortBy(c.key)}
-                className={`py-2 ${c.key === "unpaid" ? "" : "pr-3"} ${c.right ? "text-right" : ""}`}
+                className={`py-2 pr-3 ${c.right ? "text-right" : ""}`}
               />
             ))}
           </tr>
         </thead>
         <tbody>
-          {rows.map((e) => (
+          {rows.map((e, i) => (
             <tr key={e.id} className="border-t border-snow/8 hover:bg-snow/4">
+              <td className="py-3 pl-2 pr-4 font-semibold text-snow/70 tabular-nums">{offset + i + 1}</td>
               <td className="py-3 pr-3 text-snow/70 whitespace-nowrap">{shortDate(e.date)}</td>
               <td className="py-3 pr-3">
                 <Link href={e.href} className="no-underline text-snow hover:text-volt font-semibold">
@@ -108,33 +116,43 @@ export function RecapEventTable({
                 </Link>
                 <div className="text-xs text-snow/60">{sub(e)}</div>
               </td>
+              <td className="py-3 pr-3 whitespace-nowrap"><PaymentBadge e={e} /></td>
               <td className="py-3 pr-3 text-right whitespace-nowrap">{money(e.income)}</td>
               <td className="py-3 pr-3 text-right whitespace-nowrap">{money(e.expense)}</td>
               <td className="py-3 pr-3 text-right whitespace-nowrap font-semibold">{money(e.net)}</td>
-              <td className="py-3"><PaymentBadge e={e} /></td>
             </tr>
           ))}
         </tbody>
+        {/* month total: a spacer + tinted band so it reads as a summary, not an 11th event row */}
         <tfoot>
-          <tr className="border-t-2 border-snow/15 font-bold">
-            <td className="py-3 pr-3" colSpan={2}>Total {events.length} event</td>
-            <td className="py-3 pr-3 text-right whitespace-nowrap">{money(recap.income)}</td>
-            <td className="py-3 pr-3 text-right whitespace-nowrap">{money(recap.expense)}</td>
-            <td className="py-3 pr-3 text-right whitespace-nowrap">{money(recap.net)}</td>
-            <td className="py-3 text-sm font-semibold text-snow/75 whitespace-nowrap">
+          <tr aria-hidden="true">
+            <td colSpan={TABLE_COLS} className="h-2 p-0 border-t border-snow/8" />
+          </tr>
+          <tr className="bg-snow/6">
+            <td className="py-3 pl-3 pr-3" colSpan={TOTAL_LABEL_SPAN}>
+              <div className="text-2xs font-bold uppercase tracking-caps text-snow/55">Total {monthName(month)}</div>
+              <div className="font-bold">{events.length} event</div>
+            </td>
+            <td className={`py-3 pr-3 text-sm font-semibold whitespace-nowrap ${recap.unpaidAmount > 0 ? "text-coral-pale" : "text-win-soft"}`}>
               {recap.unpaidAmount > 0 ? `${formatRupiah(recap.unpaidAmount)} belum masuk` : "Semua lunas"}
             </td>
+            <td className="py-3 pr-3 text-right whitespace-nowrap font-semibold">{money(recap.income)}</td>
+            <td className="py-3 pr-3 text-right whitespace-nowrap font-semibold">{money(recap.expense)}</td>
+            <td className="py-3 pr-3 text-right whitespace-nowrap font-bold">{money(recap.net)}</td>
           </tr>
         </tfoot>
       </table>
 
       {/* phone: cards */}
       <div className="md:hidden flex flex-col gap-2">
-        {rows.map((e) => (
+        {rows.map((e, i) => (
           <Link key={e.id} href={e.href} className="no-underline text-snow rounded-xl bg-snow/5 p-3.5 flex flex-col gap-2">
             <div className="flex items-start justify-between gap-3">
               <span className="flex flex-col gap-0.5 min-w-0">
-                <span className="font-semibold">{e.title}</span>
+                <span className="font-semibold">
+                  <span className="text-snow/70 tabular-nums mr-2">{offset + i + 1}</span>
+                  {e.title}
+                </span>
                 <span className="text-xs text-snow/60">{shortDate(e.date)} · {sub(e)}</span>
               </span>
               <PaymentBadge e={e} />
@@ -146,9 +164,12 @@ export function RecapEventTable({
             </div>
           </Link>
         ))}
-        <div className="flex justify-between gap-3 pt-2 border-t border-snow/15 font-bold text-sm">
-          <span>Total laba {events.length} event</span>
-          {money(recap.net)}
+        <div className="mt-1 rounded-xl bg-snow/6 px-3.5 py-3 flex items-end justify-between gap-3 text-sm">
+          <span className="flex flex-col">
+            <span className="text-2xs font-bold uppercase tracking-caps text-snow/55">Total laba {monthName(month)}</span>
+            <span className="text-xs text-snow/65">{events.length} event</span>
+          </span>
+          <span className="font-bold">{money(recap.net)}</span>
         </div>
       </div>
 

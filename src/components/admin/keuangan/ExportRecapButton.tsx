@@ -27,7 +27,7 @@ export function ExportRecapButton({ month, events, recap }: { month: string; eve
   };
 
   return (
-    <button type="button" onClick={download} disabled={busy || events.length === 0} className="btn whitespace-nowrap disabled:opacity-50">
+    <button type="button" onClick={download} disabled={busy || events.length === 0} className="btn min-h-11 whitespace-nowrap disabled:opacity-50">
       {busy ? "Menyiapkan…" : "Unduh Excel"}
     </button>
   );

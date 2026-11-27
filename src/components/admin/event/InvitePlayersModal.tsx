@@ -391,7 +391,7 @@ function FilterPill({
       type="button"
       onClick={onClick}
       className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
-        active ? "bg-volt text-ink-1" : "bg-ink-3 text-snow/75 border border-snow/10"
+        active ? "bg-volt text-ink" : "bg-ink-3 text-snow/75 border border-snow/10"
       }`}
     >
       {children}

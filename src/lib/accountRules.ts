@@ -125,6 +125,11 @@ export function staffRole(row: Record<string, unknown> | null | undefined): Staf
   return row.role === "admin" || row.role === "coach" || row.role === "scorekeeper" ? row.role : null;
 }
 
+/** Whether a path is in the admin area (/admin or below). */
+export function isAdminPath(pathname: string): boolean {
+  return pathname === "/admin" || pathname.startsWith("/admin/");
+}
+
 /** Admin pages a role may open: admin everything, coach and score keeper only their home area. */
 export function canOpenAdminPath(role: StaffRole, pathname: string): boolean {
   if (role === "admin") return true;
