@@ -17,6 +17,8 @@ const YEAR_SWITCH_MS = 250;
 export function MonthSelect({ month, current }: { month: string; current: string }) {
   const router = useRouter();
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [year, setYear] = useState(() => monthYear(month));
   const [switching, setSwitching] = useState(false);
@@ -31,14 +33,44 @@ export function MonthSelect({ month, current }: { month: string; current: string
     timer.current = setTimeout(() => setSwitching(false), YEAR_SWITCH_MS);
   };
 
-  // close on a click outside or Escape
+  /** Close; keyboard closes (Escape, picking a month) hand focus back to the trigger. */
+  const close = (refocus: boolean) => {
+    setOpen(false);
+    if (refocus) triggerRef.current?.focus();
+  };
+
+  // on open, move focus into the dialog: the shown month, else the first month
+  useEffect(() => {
+    if (!open) return;
+    const d = dialogRef.current;
+    (d?.querySelector<HTMLButtonElement>("[aria-current]") ?? d?.querySelector<HTMLButtonElement>("[data-month]"))?.focus();
+  }, [open]);
+
+  // close on a click outside or Escape; Tab / Shift+Tab cycle inside the dialog (focus trap)
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+      if (!ref.current?.contains(e.target as Node)) close(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close(true);
+        return;
+      }
+      if (e.key !== "Tab" || !dialogRef.current) return;
+      const items = Array.from(dialogRef.current.querySelectorAll<HTMLButtonElement>("button:not([disabled])"));
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const inside = dialogRef.current.contains(document.activeElement);
+      if (e.shiftKey && (document.activeElement === first || !inside)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -57,7 +89,7 @@ export function MonthSelect({ month, current }: { month: string; current: string
   };
 
   const go = (m: string) => {
-    setOpen(false);
+    close(true);
     if (m !== month) router.push(recapHref(m));
   };
 
@@ -67,6 +99,7 @@ export function MonthSelect({ month, current }: { month: string; current: string
   return (
     <div ref={ref} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         onClick={toggle}
         aria-haspopup="dialog"
@@ -80,6 +113,7 @@ export function MonthSelect({ month, current }: { month: string; current: string
 
       {open && (
         <div
+          ref={dialogRef}
           role="dialog"
           aria-label="Pilih bulan"
           className="absolute left-0 top-full mt-2 z-50 w-68 bg-ink-3 border border-snow/12 rounded-card p-3 shadow-pop flex flex-col gap-3"
@@ -99,6 +133,7 @@ export function MonthSelect({ month, current }: { month: string; current: string
               return (
                 <button
                   key={m}
+                  data-month={m}
                   type="button"
                   onClick={() => go(m)}
                   aria-current={selected ? "date" : undefined}
