@@ -6,7 +6,6 @@
 
 import { financeSummary, type AutoLine, type FinanceSummary } from "./eventFinance.ts";
 import { sessionHours } from "./classSchedule.ts";
-import { formatRupiah } from "./format.ts";
 import { courtRentalCost, dayOfWeekFromDateStr, type CourtPricing } from "./venuePricing.ts";
 
 export type ClassLine = { id: string; type: "expense" | "income"; label: string; amount: number };
@@ -77,19 +76,20 @@ export function classScheduleFinance(p: {
   const expenses = p.lines.filter((l) => l.type === "expense");
   const income = p.lines.filter((l) => l.type === "income");
   const sum = (ls: { amount: number }[]) => ls.reduce((s, l) => s + l.amount, 0);
+  const summary = financeSummary({
+    price: p.price,
+    payerCount: owing.length,
+    paidAmounts: Array(paidCount).fill(p.price),
+    otherIncome: sum(income),
+    expense: sum(autoExpenses) + sum(expenses),
+  });
 
   return {
-    summary: financeSummary({
-      price: p.price,
-      payerCount: owing.length,
-      paidAmounts: Array(paidCount).fill(p.price),
-      otherIncome: sum(income),
-      expense: sum(autoExpenses) + sum(expenses),
-    }),
+    summary,
     price: p.price,
     payers: owing.length,
     autoExpenses,
-    autoIncome: { label: `Pendaftaran · ${owing.length} peserta × ${formatRupiah(p.price)}`, amount: p.price * owing.length },
+    autoIncome: { label: `Pendaftaran lunas · ${paidCount} dari ${owing.length} peserta`, amount: paidCount * p.price },
     expenses,
     income,
     noCourtData: !structured,

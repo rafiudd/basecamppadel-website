@@ -1,7 +1,6 @@
 import type { CompEvent, Court, CourtHourRate } from "@/lib/database.types";
 import { coachFee, normalizePrep } from "@/lib/eventPrep";
 import { financeSummary, kompetisiPayers, mabarPayers, paymentFor, type AutoLine, type EventFinance, type Payer, type PayerRow } from "@/lib/eventFinance";
-import { formatRupiah } from "@/lib/format";
 import { courtPricing, courtRentalCost, dayOfWeekFromDateStr } from "@/lib/venuePricing";
 import type { Supa } from "./_shared";
 
@@ -40,20 +39,23 @@ export async function loadEventFinance(
   const expenses = (transactions ?? []).filter((t) => t.type === "expense");
   const income = (transactions ?? []).filter((t) => t.type === "income");
   const sum = (lines: { amount: number }[]) => lines.reduce((s, l) => s + l.amount, 0);
+  const paidAmounts = rows.flatMap((r) => (r.payment ? [r.payment.amount] : []));
+  const summary = financeSummary({
+    price,
+    payerCount: rows.length,
+    paidAmounts,
+    otherIncome: sum(income),
+    expense: sum(autoExpenses) + sum(expenses),
+  });
+  const unit = event.type === "mabar" ? "pemain" : "tim";
 
   return {
-    summary: financeSummary({
-      price,
-      payerCount: rows.length,
-      paidAmounts: rows.flatMap((r) => (r.payment ? [r.payment.amount] : [])),
-      otherIncome: sum(income),
-      expense: sum(autoExpenses) + sum(expenses),
-    }),
+    summary,
     payers: rows,
     autoExpenses,
     autoIncome: {
-      label: `Pendaftaran · ${rows.length} ${event.type === "mabar" ? "pemain" : "tim"} × ${formatRupiah(price)}`,
-      amount: price * rows.length,
+      label: `Pendaftaran lunas · ${summary.paidCount} dari ${rows.length} ${unit}`,
+      amount: paidAmounts.reduce((s, a) => s + a, 0),
     },
     expenses,
     income,

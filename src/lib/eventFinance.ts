@@ -127,7 +127,7 @@ export type FinanceSummary = {
   unpaidAmount: number;
   expense: number;
   net: number;
-  /** Net / income in whole percent; null without income */
+  /** Net / received in whole percent; null without received income */
   marginPct: number | null;
 };
 
@@ -140,19 +140,20 @@ export function financeSummary(p: {
   expense: number;
 }): FinanceSummary {
   const income = p.price * p.payerCount + p.otherIncome;
+  const received = p.paidAmounts.reduce((s, a) => s + a, 0) + p.otherIncome;
   const paidCount = p.paidAmounts.length;
   // a free event: nobody owes anything
   const unpaidCount = p.price > 0 ? Math.max(0, p.payerCount - paidCount) : 0;
-  const net = income - p.expense;
+  const net = received - p.expense;
   return {
     income,
-    received: p.paidAmounts.reduce((s, a) => s + a, 0) + p.otherIncome,
+    received,
     paidCount,
     unpaidCount,
     unpaidAmount: unpaidCount * p.price,
     expense: p.expense,
     net,
-    marginPct: income > 0 ? Math.round((net / income) * 100) : null,
+    marginPct: received > 0 ? Math.round((net / received) * 100) : null,
   };
 }
 

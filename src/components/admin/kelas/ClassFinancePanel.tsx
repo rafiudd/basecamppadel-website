@@ -18,7 +18,7 @@ export function ClassFinancePanel({ scheduleId, datesLabel, finance }: { schedul
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <FinanceStat label="Pemasukan" value={summary.income} sub={`${finance.payers} peserta × ${formatRupiah(finance.price)}`} />
+        <FinanceStat label="Potensi pemasukan" value={summary.income} sub={`${finance.payers} peserta × ${formatRupiah(finance.price)}`} />
         <FinanceStat label="Sudah diterima" value={summary.received} sub={`${summary.paidCount} dari ${finance.payers} lunas`} />
         <FinanceStat label="Pengeluaran" value={summary.expense} sub={expenseHint(finance.autoExpenses, finance.expenses)} />
         <NetStat net={summary.net} marginPct={summary.marginPct} />

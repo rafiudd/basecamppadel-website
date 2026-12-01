@@ -50,20 +50,23 @@ test("paymentFor: matches by team, player or Reclub id", () => {
   assert.equal(paymentFor(team, [pay({ id: "c", team_id: "t1" })])?.id, "c");
 });
 
-test("financeSummary: the design's example (7 × Rp90.000, 5 paid, Rp480.000 out)", () => {
+test("financeSummary: net and margin are based on received payments, not potential income", () => {
   const s = financeSummary({ price: 90000, payerCount: 7, paidAmounts: Array(5).fill(90000), otherIncome: 0, expense: 480000 });
   assert.equal(s.income, 630000);
   assert.equal(s.received, 450000);
   assert.equal(s.unpaidCount, 2);
   assert.equal(s.unpaidAmount, 180000);
-  assert.equal(s.net, 150000);
-  assert.equal(s.marginPct, 24);
+  assert.equal(s.net, -30000);
+  assert.equal(s.marginPct, -7);
 });
 
-test("financeSummary: other income counts as received; no income means no margin", () => {
+test("financeSummary: other income counts as received; no received income means no margin", () => {
   const s = financeSummary({ price: 90000, payerCount: 1, paidAmounts: [], otherIncome: 50000, expense: 0 });
   assert.equal(s.income, 140000);
   assert.equal(s.received, 50000);
+  assert.equal(s.net, 50000);
+  assert.equal(s.marginPct, 100);
+  assert.equal(financeSummary({ price: 90000, payerCount: 3, paidAmounts: [], otherIncome: 0, expense: 100 }).marginPct, null);
   assert.equal(financeSummary({ price: 0, payerCount: 0, paidAmounts: [], otherIncome: 0, expense: 100 }).marginPct, null);
 });
 

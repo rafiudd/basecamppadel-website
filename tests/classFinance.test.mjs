@@ -18,8 +18,11 @@ test("participants: cancelled and refunded owe nothing; pending is unpaid", () =
   assert.equal(f.payers, 3);
   assert.equal(f.summary.income, 900000);
   assert.equal(f.summary.received, 600000);
+  assert.equal(f.summary.net, 300000);
   assert.equal(f.summary.unpaidCount, 1);
   assert.equal(f.summary.unpaidAmount, 300000);
+  assert.equal(f.autoIncome.amount, 600000);
+  assert.match(f.autoIncome.label, /2 dari 3 peserta/);
 });
 
 test("structured schedule: rental per session date, coach fee over all hours", () => {
@@ -48,4 +51,5 @@ test("manual lines and no coach", () => {
   assert.equal(f.summary.expense, 50000);
   assert.equal(f.summary.income, 920000);
   assert.equal(f.summary.received, 620000);
+  assert.equal(f.summary.net, 570000);
 });

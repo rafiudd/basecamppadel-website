@@ -20,7 +20,7 @@ export function KeuanganTab({ event, finance }: { event: CompEvent; finance: Eve
   return (
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <FinanceStat label="Pemasukan" value={summary.income} sub={`${finance.payers.length} ${unit} × ${formatRupiah(price)}`} />
+        <FinanceStat label="Potensi pemasukan" value={summary.income} sub={`${finance.payers.length} ${unit} × ${formatRupiah(price)}`} />
         <FinanceStat label="Sudah diterima" value={summary.received} sub={price > 0 ? `${summary.paidCount} dari ${finance.payers.length} lunas` : "Event gratis"} />
         <FinanceStat label="Pengeluaran" value={summary.expense} sub={expenseHint(finance.autoExpenses, finance.expenses)} />
         <NetStat net={summary.net} marginPct={summary.marginPct} />
