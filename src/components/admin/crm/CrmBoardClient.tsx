@@ -30,13 +30,15 @@ type Props = {
 };
 
 const INITIAL_COLUMN_LIMIT = 5;
+const COLUMN_PAGE_STEP = 20;
 
 export function CrmBoardClient({ cards, upcomingMabar }: Props) {
   const router = useRouter();
+  const [searchQuery, setSearchQuery] = useState("");
   const [genderFilter, setGenderFilter] = useState<"all" | "M" | "F">("all");
   const [timeFilter, setTimeFilter] = useState<"all" | CrmTimeSlot>("all");
   const [selectedKey, setSelectedKey] = useState<string | null>(cards[0]?.key ?? null);
-  const [expandedCols, setExpandedCols] = useState<Record<string, boolean>>({});
+  const [colLimits, setColLimits] = useState<Record<string, number>>({});
   const [waDraft, setWaDraft] = useState<Record<string, string>>({});
   const [noteDraft, setNoteDraft] = useState("");
   const [notice, setNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
@@ -54,12 +56,17 @@ export function CrmBoardClient({ cards, upcomingMabar }: Props) {
   const [isPending, startTransition] = useTransition();
 
   const filteredCards = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase().replace(/^@/, "");
     return cards.filter((c) => {
       if (genderFilter !== "all" && c.gender !== genderFilter) return false;
       if (timeFilter !== "all" && c.preferredTime !== timeFilter) return false;
+      if (q) {
+        const hay = `${c.name} ${c.reclubUsername ?? ""} ${c.whatsapp ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
-  }, [cards, genderFilter, timeFilter]);
+  }, [cards, searchQuery, genderFilter, timeFilter]);
 
   const byStage = useMemo(() => {
     const map: Record<CrmStage, CrmCard[]> = {
@@ -203,7 +210,15 @@ export function CrmBoardClient({ cards, upcomingMabar }: Props) {
 
       {/* Filter Bar */}
       <div className="bg-ink-2 border border-snow/10 rounded-card px-4 py-3 flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-4 flex-wrap">
+        <div className="flex items-center gap-4 flex-wrap flex-1">
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari nama, @username Reclub, atau WA…"
+            className={`${inputClass} !py-1.5 !text-xs w-full sm:w-64`}
+          />
+
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-[11px] font-bold tracking-wider text-snow/50 uppercase mr-1">Gender</span>
             <FilterPill active={genderFilter === "all"} onClick={() => setGenderFilter("all")}>
@@ -243,9 +258,9 @@ export function CrmBoardClient({ cards, upcomingMabar }: Props) {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {CRM_STAGES.map((stage) => {
             const list = byStage[stage.key];
-            const isExpanded = !!expandedCols[stage.key];
-            const shown = isExpanded ? list : list.slice(0, INITIAL_COLUMN_LIMIT);
-            const hiddenCount = Math.max(0, list.length - INITIAL_COLUMN_LIMIT);
+            const limit = colLimits[stage.key] ?? INITIAL_COLUMN_LIMIT;
+            const shown = list.slice(0, limit);
+            const remaining = Math.max(0, list.length - limit);
 
             return (
               <div
@@ -284,9 +299,11 @@ export function CrmBoardClient({ cards, upcomingMabar }: Props) {
                             <div className="min-w-0 flex-1">
                               <div className="text-sm font-semibold text-snow truncate">{card.name}</div>
                               <div className="text-[11px] text-snow/50 truncate">
-                                {card.lastActivityDate
-                                  ? `Terakhir ${formatDateShortIndo(card.lastActivityDate)}`
-                                  : "Lead baru"}
+                                {card.reclubUsername
+                                  ? `@${card.reclubUsername}`
+                                  : card.lastActivityDate
+                                    ? `Terakhir ${formatDateShortIndo(card.lastActivityDate)}`
+                                    : "Lead baru"}
                               </div>
                             </div>
                           </div>
@@ -319,14 +336,39 @@ export function CrmBoardClient({ cards, upcomingMabar }: Props) {
                   )}
                 </div>
 
-                {hiddenCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setExpandedCols((prev) => ({ ...prev, [stage.key]: !isExpanded }))}
-                    className="mt-auto pt-1 text-xs font-semibold text-snow/65 hover:text-volt cursor-pointer"
-                  >
-                    {isExpanded ? "Tampilkan lebih sedikit" : `Lihat ${hiddenCount} lainnya`}
-                  </button>
+                {(remaining > 0 || limit > INITIAL_COLUMN_LIMIT) && (
+                  <div className="mt-auto pt-1 flex items-center justify-between gap-2">
+                    {remaining > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setColLimits((prev) => ({
+                            ...prev,
+                            [stage.key]: (prev[stage.key] ?? INITIAL_COLUMN_LIMIT) + COLUMN_PAGE_STEP,
+                          }))
+                        }
+                        className="text-xs font-semibold text-snow/65 hover:text-volt cursor-pointer"
+                      >
+                        Muat +{Math.min(COLUMN_PAGE_STEP, remaining)} lagi ({remaining} tersisa)
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                    {limit > INITIAL_COLUMN_LIMIT && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setColLimits((prev) => ({
+                            ...prev,
+                            [stage.key]: INITIAL_COLUMN_LIMIT,
+                          }))
+                        }
+                        className="text-xs text-snow/45 hover:text-snow cursor-pointer"
+                      >
+                        Ringkas
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             );

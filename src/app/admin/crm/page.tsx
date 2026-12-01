@@ -194,6 +194,7 @@ export default async function AdminCrmPage() {
   // 2. Unlinked Reclub participants (already in archive, not yet in `players`)
   for (const r of reclubProfiles) {
     if (coveredReclubIds.has(r.reclubUserId)) continue;
+    coveredReclubIds.add(r.reclubUserId);
     const rList = reclubEventsByUser.get(r.reclubUserId) ?? [];
     const lead = leadByReclubId.get(r.reclubUserId);
     const times = rList.map((x) => x.meet_time);
@@ -242,26 +243,31 @@ export default async function AdminCrmPage() {
     });
   }
 
-  // 3. Manual leads (`crm_leads` without `reclub_user_id` and `player_id`)
+  // 3. Manual leads & imported Reclub prospects (`crm_leads` not yet in `players` or `reclub_meet_participants`)
   for (const l of crmLeads ?? []) {
-    if (l.reclub_user_id != null || l.player_id != null) continue;
+    if (l.player_id != null) continue;
+    if (l.reclub_user_id != null && coveredReclubIds.has(l.reclub_user_id)) continue;
     const history: CrmHistoryItem[] = (crmActivities ?? [])
-      .filter((a) => (a.meta as Record<string, unknown> | null)?.leadId === l.id)
+      .filter(
+        (a) =>
+          (a.meta as Record<string, unknown> | null)?.leadId === l.id ||
+          (l.reclub_user_id != null && a.reclub_user_id === l.reclub_user_id),
+      )
       .map((a) => ({
         date: a.created_at.slice(0, 10),
         title: a.summary,
         sub: a.actor_name ? `oleh ${a.actor_name}` : "CRM",
-        kind: "note" as const,
+        kind: a.type === "wa_sent" ? ("wa" as const) : a.type === "note" ? ("note" as const) : ("invited" as const),
       }));
     cards.push({
-      key: `l:${l.id}`,
+      key: l.reclub_user_id != null ? `rl:${l.reclub_user_id}` : `l:${l.id}`,
       playerId: null,
-      reclubUserId: null,
+      reclubUserId: l.reclub_user_id ?? null,
       leadId: l.id,
       name: l.name,
       gender: l.gender,
-      photoUrl: null,
-      reclubUsername: null,
+      photoUrl: l.photo_url ?? null,
+      reclubUsername: l.reclub_username ?? null,
       whatsapp: l.whatsapp,
       email: l.email,
       stage: "new_reclub",
@@ -271,9 +277,9 @@ export default async function AdminCrmPage() {
       level: null,
       preferredTime: null,
       venues: [],
-      lastActivityDate: l.updated_at.slice(0, 10),
+      lastActivityDate: history[0]?.date ?? l.updated_at.slice(0, 10),
       nextStep: nextStepRecommendation({ stage: "new_reclub", mabarCount: 0, pinName: null, upcomingHint }),
-      history,
+      history: history.slice(0, 20),
     });
   }
 

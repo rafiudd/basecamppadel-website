@@ -640,12 +640,15 @@ export type CrmActivity = {
 export type CrmLead = {
   id: string;
   reclub_user_id: number | null;
+  reclub_username?: string | null;
   player_id: string | null;
   name: string;
   gender: Gender | null;
+  photo_url?: string | null;
   whatsapp: string | null;
   email: string | null;
   notes: string | null;
+  source?: string | null;
   created_at: string;
   updated_at: string;
 };
