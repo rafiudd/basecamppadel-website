@@ -5,17 +5,29 @@ import { AiDemoBanner } from "@/components/ai/AiDemoBanner";
 import { MatchView } from "@/components/ai/MatchView";
 import { ACCOUNT_DEMO } from "@/lib/config";
 import { demoAiMatch } from "@/lib/demoAi";
+import { getPocAiPayload } from "@/lib/pocAiData";
 
 export const metadata: Metadata = { title: "Demo match — Basecamp AI", robots: { index: false } };
 
-/** /match/[id] with sample data (NEXT_PUBLIC_ACCOUNT_DEMO=1); `?tamu=1` = a visitor without "Rating kamu". */
-export default async function AiDemoMatchPage({ searchParams }: { searchParams: Promise<{ tamu?: string }> }) {
+/** /match/[id] with sample data or real YouTube PoC (`?source=poc`); `?tamu=1` = visitor without "Rating kamu". */
+export default async function AiDemoMatchPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tamu?: string; source?: string }>;
+}) {
   if (!ACCOUNT_DEMO) notFound();
-  const { tamu } = await searchParams;
+  const { tamu, source } = await searchParams;
+  const poc = await getPocAiPayload();
+  const usePoc = source === "poc" && poc !== null;
+  const baseMatch = usePoc ? poc.match : demoAiMatch;
+
   return (
     <PublicShell>
-      <AiDemoBanner current="/ai-demo/match" />
-      <MatchView match={tamu ? { ...demoAiMatch, me: null } : demoAiMatch} profileHref="/akun-demo" />
+      <AiDemoBanner current="/ai-demo/match" source={usePoc ? "poc" : "sample"} pocAvailable={poc !== null} />
+      <MatchView
+        match={tamu ? { ...baseMatch, me: null } : baseMatch}
+        profileHref={usePoc ? "/akun-demo?source=poc" : "/akun-demo"}
+      />
     </PublicShell>
   );
 }

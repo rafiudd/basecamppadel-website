@@ -47,3 +47,14 @@ next-env.d.ts
 /docs/UI
 /docs/kelas/screenshots
 certificates
+
+# Basecamp AI PoC large binaries & local venv
+/poc-ai/.venv
+/poc-ai/vendor
+/poc-ai/raw_videos
+/poc-ai/outputs/*.mp4
+/poc-ai/outputs/*.avi
+/poc-ai/outputs/*.csv
+/poc-ai/outputs/full_match_tracks.json
+/poc-ai/outputs/keyframes_scan
+/public/poc-ai

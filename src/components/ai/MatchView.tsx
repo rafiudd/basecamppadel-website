@@ -22,12 +22,29 @@ function VideoPanel({
   const [view, setView] = useState<"tracking" | "2d">("tracking");
   const setsWonA = match.sets.filter((s) => s.a > s.b).length;
   const setsWonB = match.sets.filter((s) => s.b > s.a).length;
+  const activeVideoUrl = view === "2d" && match.video2dUrl ? match.video2dUrl : match.videoUrl;
+
+  const switchView = (next: "tracking" | "2d") => {
+    if (next === view) return;
+    const v = videoRef.current;
+    const resumeTime = v ? v.currentTime : 0;
+    const wasPlaying = v ? !v.paused : false;
+    setView(next);
+    if (v && match.video2dUrl) {
+      const restore = () => {
+        v.currentTime = resumeTime;
+        if (wasPlaying) void v.play().catch(() => {});
+        v.removeEventListener("loadedmetadata", restore);
+      };
+      v.addEventListener("loadedmetadata", restore);
+    }
+  };
 
   return (
     <section aria-label="Video match" className="rounded-[20px] bg-indigo text-snow overflow-hidden">
       <div className="relative aspect-video bg-[#1F4A2E]">
-        {match.videoUrl ? (
-          <video ref={videoRef} src={match.videoUrl} controls playsInline className="absolute inset-0 w-full h-full object-contain bg-ink" />
+        {activeVideoUrl ? (
+          <video ref={videoRef} src={activeVideoUrl} controls playsInline className="absolute inset-0 w-full h-full object-contain bg-ink" />
         ) : (
           <>
             <div aria-hidden className="absolute left-[16%] right-[16%] top-[12%] bottom-[6%] border-2 border-snow/50 [transform:perspective(500px)_rotateX(38deg)] origin-bottom" />
@@ -73,7 +90,7 @@ function VideoPanel({
               key={id}
               type="button"
               aria-pressed={view === id}
-              onClick={() => setView(id)}
+              onClick={() => switchView(id)}
               className={`h-10 px-3.5 rounded-full text-caption font-semibold cursor-pointer ${
                 view === id ? "bg-snow text-ink border-0" : "bg-transparent text-snow border border-[#5E5A9B]"
               }`}

@@ -1,0 +1,209 @@
+{
+  "dataset": "guillecartes/Padel-Shot-Classification-and-Dataset",
+  "modality": "Wearable IMU (3-axis Accelerometer Ax/Ay/Az + 3-axis Gyroscope Vx/Vy/Vz, 40 samples/shot = 240 features)",
+  "total_samples": 2328,
+  "unique_players": 12,
+  "classes_count": 13,
+  "classes_mapping_to_basecamp_master_teknik": {
+    "D": {
+      "es": "Derecha (Forehand)",
+      "master_teknik": "Forehand",
+      "category": "Groundstroke"
+    },
+    "R": {
+      "es": "Rev\u00e9s (Backhand)",
+      "master_teknik": "Backhand",
+      "category": "Groundstroke"
+    },
+    "DP": {
+      "es": "Derecha Pared (Backwall FH)",
+      "master_teknik": "Backwall FH",
+      "category": "Kaca / dinding"
+    },
+    "RP": {
+      "es": "Rev\u00e9s Pared (Backwall BH)",
+      "master_teknik": "Backwall BH",
+      "category": "Kaca / dinding"
+    },
+    "GD": {
+      "es": "Globo Derecha (FH Lob)",
+      "master_teknik": "Lob",
+      "category": "Pukulan variasi"
+    },
+    "GR": {
+      "es": "Globo Rev\u00e9s (BH Lob)",
+      "master_teknik": "Lob",
+      "category": "Pukulan variasi"
+    },
+    "GDP": {
+      "es": "Globo Derecha Pared (Backwall FH Lob)",
+      "master_teknik": "Lob",
+      "category": "Pukulan variasi"
+    },
+    "GRP": {
+      "es": "Globo Rev\u00e9s Pared (Backwall BH Lob)",
+      "master_teknik": "Lob",
+      "category": "Pukulan variasi"
+    },
+    "VD": {
+      "es": "Volea Derecha (Volley FH)",
+      "master_teknik": "Volley FH",
+      "category": "Di net"
+    },
+    "VR": {
+      "es": "Volea Rev\u00e9s (Volley BH)",
+      "master_teknik": "Volley BH",
+      "category": "Di net"
+    },
+    "B": {
+      "es": "Bandeja",
+      "master_teknik": "Bandeja",
+      "category": "Overhead"
+    },
+    "RM": {
+      "es": "Remate (Smash)",
+      "master_teknik": "Smash datar",
+      "category": "Overhead"
+    },
+    "S": {
+      "es": "Saque (Serve)",
+      "master_teknik": "Servis",
+      "category": "Servis & return"
+    }
+  },
+  "stratified_70_30_benchmark": {
+    "DecisionTree": {
+      "accuracy": 0.5994,
+      "f1_macro": 0.5988,
+      "train_sec": 0.692,
+      "infer_total_ms": 2.758
+    },
+    "KNN (k=5)": {
+      "accuracy": 0.8269,
+      "f1_macro": 0.8211,
+      "train_sec": 0.002,
+      "infer_total_ms": 91.284
+    },
+    "SVM (RBF)": {
+      "accuracy": 0.9256,
+      "f1_macro": 0.9201,
+      "train_sec": 0.522,
+      "infer_total_ms": 691.129
+    },
+    "Dense MLP": {
+      "accuracy": 0.8827,
+      "f1_macro": 0.8757,
+      "train_sec": 31.871,
+      "infer_total_ms": 10.297
+    },
+    "1D-CNN (PyTorch)": {
+      "accuracy": 0.8984,
+      "f1_macro": 0.8951,
+      "train_sec": 37.836,
+      "infer_total_ms": 65.437
+    }
+  },
+  "unseen_player_split_benchmark": {
+    "SVM (RBF)": {
+      "accuracy": 0.7303,
+      "f1_macro": 0.7262
+    },
+    "1D-CNN (PyTorch)": {
+      "accuracy": 0.6378,
+      "f1_macro": 0.6329
+    }
+  },
+  "cnn1d_per_class_f1": {
+    "D": {
+      "f1": 0.8696,
+      "precision": 0.9434,
+      "recall": 0.8065,
+      "support": 62,
+      "master_teknik": "Forehand"
+    },
+    "R": {
+      "f1": 0.8636,
+      "precision": 0.8906,
+      "recall": 0.8382,
+      "support": 68,
+      "master_teknik": "Backhand"
+    },
+    "DP": {
+      "f1": 0.8972,
+      "precision": 0.8889,
+      "recall": 0.9057,
+      "support": 53,
+      "master_teknik": "Backwall FH"
+    },
+    "RP": {
+      "f1": 0.88,
+      "precision": 0.8462,
+      "recall": 0.9167,
+      "support": 48,
+      "master_teknik": "Backwall BH"
+    },
+    "GD": {
+      "f1": 0.9126,
+      "precision": 0.8704,
+      "recall": 0.9592,
+      "support": 49,
+      "master_teknik": "Lob"
+    },
+    "GR": {
+      "f1": 0.8571,
+      "precision": 0.8226,
+      "recall": 0.8947,
+      "support": 57,
+      "master_teknik": "Lob"
+    },
+    "GDP": {
+      "f1": 0.8116,
+      "precision": 0.875,
+      "recall": 0.7568,
+      "support": 37,
+      "master_teknik": "Lob"
+    },
+    "GRP": {
+      "f1": 0.8,
+      "precision": 0.8372,
+      "recall": 0.766,
+      "support": 47,
+      "master_teknik": "Lob"
+    },
+    "VD": {
+      "f1": 0.8947,
+      "precision": 0.8361,
+      "recall": 0.9623,
+      "support": 53,
+      "master_teknik": "Volley FH"
+    },
+    "VR": {
+      "f1": 0.9431,
+      "precision": 0.9508,
+      "recall": 0.9355,
+      "support": 62,
+      "master_teknik": "Volley BH"
+    },
+    "B": {
+      "f1": 0.96,
+      "precision": 0.9231,
+      "recall": 1.0,
+      "support": 60,
+      "master_teknik": "Bandeja"
+    },
+    "RM": {
+      "f1": 0.9462,
+      "precision": 1.0,
+      "recall": 0.898,
+      "support": 49,
+      "master_teknik": "Smash datar"
+    },
+    "S": {
+      "f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "support": 54,
+      "master_teknik": "Servis"
+    }
+  }
+}

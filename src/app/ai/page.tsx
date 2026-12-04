@@ -4,7 +4,7 @@ import { PublicShell } from "@/components/PublicShell";
 import { AiHubView } from "@/components/ai/AiHubView";
 import { ACCOUNT_DEMO, BASECAMP_AI_LIVE } from "@/lib/config";
 import { getAccount } from "@/lib/account";
-import { getAiHub, getAiMyMatches } from "@/lib/basecampAi";
+import { loadAiHub, loadAiMyMatches } from "@/lib/server/basecampAiStore";
 import { todayWib } from "@/lib/calendar";
 
 export const metadata: Metadata = {
@@ -16,7 +16,10 @@ export const metadata: Metadata = {
 export default async function AiPage() {
   if (!BASECAMP_AI_LIVE) notFound();
   const account = await getAccount();
-  const [hub, myMatches] = await Promise.all([getAiHub(), getAiMyMatches(account.profile?.player_id)]);
+  const [hub, myMatches] = await Promise.all([
+    loadAiHub(),
+    loadAiMyMatches(account.profile?.player_id),
+  ]);
 
   return (
     <PublicShell>

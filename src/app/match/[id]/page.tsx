@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { PublicShell } from "@/components/PublicShell";
 import { MatchView } from "@/components/ai/MatchView";
 import { BASECAMP_AI_LIVE } from "@/lib/config";
-import { getAiMatch } from "@/lib/basecampAi";
+import { loadAiMatch } from "@/lib/server/basecampAiStore";
 
 export const metadata: Metadata = { title: "Match — Basecamp AI", robots: { index: false } };
 
@@ -13,7 +13,7 @@ type Props = { params: Promise<{ id: string }> };
 export default async function MatchPage({ params }: Props) {
   if (!BASECAMP_AI_LIVE) notFound();
   const { id } = await params;
-  const match = await getAiMatch(id);
+  const match = await loadAiMatch(id, { includeFeaturedMe: id.startsWith("poc-") });
   if (!match) notFound();
 
   return (

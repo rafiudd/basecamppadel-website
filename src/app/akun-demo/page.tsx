@@ -8,6 +8,7 @@ import { ACCOUNT_DEMO } from "@/lib/config";
 import { COACHING_SKILLS } from "@/lib/coachingSkills";
 import { LEVEL_DEFINITIONS } from "@/lib/coaching";
 import { demoCandidates, demoHistory, demoNextSession, demoAiStats, demoProfile, demoRecord, demoReports } from "@/lib/demoAccount";
+import { getPocAiPayload } from "@/lib/pocAiData";
 import { createClient } from "@/lib/supabase/server";
 import { getPinMissions } from "@/lib/server/pinJourney";
 
@@ -17,12 +18,14 @@ export const metadata: Metadata = { title: "Demo profil — Basecamp Padel", rob
 export default async function AkunDemoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; coach?: string; year?: string; klaim?: string; kosong?: string }>;
+  searchParams: Promise<{ tab?: string; coach?: string; year?: string; klaim?: string; kosong?: string; source?: string }>;
 }) {
   if (!ACCOUNT_DEMO) notFound();
   const params = await searchParams;
   const pending = !!params.klaim; // after "Ini saya" in the demo: waiting for the admin, no data yet
   const empty = pending || !!params.kosong;
+  const poc = await getPocAiPayload();
+  const usePoc = params.source === "poc" && poc !== null;
   const missionsByLevel = await getPinMissions(await createClient());
 
   return (
@@ -45,7 +48,7 @@ export default async function AkunDemoPage({
       losses={empty ? 0 : demoRecord.losses}
       rank={empty ? null : demoRecord.rank}
       showAi
-      aiStats={empty ? null : demoAiStats}
+      aiStats={empty ? null : usePoc ? poc.playerStats : demoAiStats}
       basePath="/akun-demo"
       banner={
         <DemoBanner current="/akun-demo">

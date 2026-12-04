@@ -161,6 +161,8 @@ export type AiMatchDetail = {
   /** Games per set; the winning set is highlighted. */
   sets: { a: number; b: number }[];
   videoUrl: string | null;
+  /** Optional synchronized 2D tactical court radar video for the "Peta 2D" toggle. */
+  video2dUrl?: string | null;
   stats: AiMatchStat[];
   moments: AiMatchMoment[];
   /** Null for visitors and players who haven't claimed themselves in this match. */

@@ -17,9 +17,9 @@ Status: `belum` · `proses` · `selesai`
 
 Selama flag mati, semua halaman AI 404 dan tidak ada perubahan yang terlihat oleh pengguna.
 
-## 2. Loader data (wajib, semua `belum`)
+## 2. Loader data (wajib, status: `proses` — sudah terhubung ke DB `DEV` untuk PoC)
 
-Semuanya ada di `src/lib/basecampAi.ts`. Sekarang semuanya mengembalikan `null` atau `[]`, jadi setiap halaman menampilkan empty state. Tipe datanya sudah final untuk UI. Isi contohnya ada di `src/lib/demoAi.ts` dan `demoAiStats` di `src/lib/demoAccount.ts`.
+Tipe kontrak UI berada di `src/lib/basecampAi.ts`, dan implementasi server-side MongoDB (`ai_sessions`, `ai_matches`, `ai_player_stats`) sudah dibuat di `src/lib/server/basecampAiStore.ts` serta disambungkan ke `/ai`, `/match/[id]`, `/jadwal/[id]`, dan `/akun` (pada DB `PROD` yang belum memiliki koleksi `ai_*`, seluruh loader aman mengembalikan `null` / `[]`). Lihat juga laporan riset di [basecamp-ai-research-poc.md](basecamp-ai-research-poc.md) dan panduan deployment & flow produksi di [basecamp-ai-deployment-flow.md](basecamp-ai-deployment-flow.md).
 
 | Loader | Dipakai di | Isi |
 |---|---|---|

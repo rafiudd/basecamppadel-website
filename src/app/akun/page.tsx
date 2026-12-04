@@ -9,7 +9,7 @@ import { loadCoaching, loadEventHistory, loadNextCoachingSession } from "@/lib/p
 import { getRecommendedClasses } from "@/lib/server/kelas";
 import { getPinMissions } from "@/lib/server/pinJourney";
 import { BASECAMP_AI_LIVE, PIN_JOURNEY_LIVE } from "@/lib/config";
-import { getAiPlayerStats } from "@/lib/basecampAi";
+import { loadAiPlayerStats } from "@/lib/server/basecampAiStore";
 
 export const metadata: Metadata = { title: "Profil saya — Basecamp Padel", robots: { index: false } };
 
@@ -53,7 +53,7 @@ export default async function AkunPage({
     PIN_JOURNEY_LIVE ? getPinMissions(supabase) : Promise.resolve(undefined),
     // Same ordering as /leaderboard; inactive players aren't on it, so they get no rank.
     player?.active ? getPlayerRank(player) : Promise.resolve(null),
-    BASECAMP_AI_LIVE ? getAiPlayerStats(profile.player_id) : Promise.resolve(null),
+    BASECAMP_AI_LIVE ? loadAiPlayerStats(profile.player_id) : Promise.resolve(null),
   ]);
 
   return (

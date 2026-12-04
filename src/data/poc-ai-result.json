@@ -1,0 +1,944 @@
+{
+  "generatedAt": "2026-12-04T08:56:18Z",
+  "sourceVideo": {
+    "youtubeUrl": "https://www.youtube.com/watch?v=BMZvTDYtdYs",
+    "title": "Basecamp Padel Battle At Padel Hubz C2",
+    "isolatedMatchWindow": "29:50 – 39:45 (595 detik / 1 match utuh)",
+    "venue": "Padel Hubz",
+    "court": "Court 2"
+  },
+  "masterTeknikSource": {
+    "db": "PROD",
+    "readOnlyVerified": true,
+    "totalActiveSkills": 41,
+    "shotDistributionByMasterTeknik": {
+      "Lob": 116,
+      "Dejada (drop volley)": 32,
+      "Forehand": 25,
+      "Backhand": 21,
+      "Servis": 8,
+      "Return servis": 7,
+      "Block": 6,
+      "Volley FH": 5,
+      "Volley BH": 4,
+      "Backwall FH": 4,
+      "Passing shot": 2,
+      "Smash x3 / x4": 2,
+      "Backwall BH": 1,
+      "Chiquita": 1,
+      "Bandeja": 1
+    }
+  },
+  "geminiAnalysis": {
+    "meta": {
+      "status": "success",
+      "model_used": "gemini-3.5-flash-lite",
+      "latency_sec": 5.17,
+      "multimodal_frames_attached": 2
+    },
+    "tacticalSummary": "Pertandingan ini diwarnai duel reli panjang dengan dominasi penggunaan lob yang masif dari tim B untuk meredam tekanan lawan. Tim A tampil agresif di depan net lewat variasi volley dan groundstroke yang tajam, meski akhirnya kedua tim harus bekerja ekstra keras dalam transisi bertahan.",
+    "playerInsights": [
+      {
+        "slot_index": 0,
+        "playstyle_tag": "Raja net agresif",
+        "coach_note": "Kamu sangat aktif menekan di area depan net dengan total 68 pukulan dan rating impresif 8.8. Sayangnya, persentase deadzone kamu masih di angka 43 persen yang bisa dimanfaatkan lawan. Coba tingkatkan lagi konsistensi penguasaan area lewat latihan Positioning agar transisi nyerang bertahan makin solid.",
+        "recommended_drills": [
+          "Volley FH",
+          "Positioning"
+        ]
+      },
+      {
+        "slot_index": 1,
+        "playstyle_tag": "Spesialis backhand tajam",
+        "coach_note": "Performa kamu cukup stabil dengan 15 pukulan backhand andalan dan rating 8.1 di lapangan. Kamu menghabiskan 37 persen waktu di area belakang, sehingga kerja sama kaki perlu ditingkatkan. Fokuskan latihan pada Footwork dan split-step agar reaksi kamu lebih cepat saat menjemput bola.",
+        "recommended_drills": [
+          "Backhand",
+          "Footwork / split-step"
+        ]
+      },
+      {
+        "slot_index": 2,
+        "playstyle_tag": "Pengatur tempo lob",
+        "coach_note": "Kamu jadi motor penggerak tim B dengan mencatatkan 53 lob dari total 73 pukulan serta jarak tempuh mencapai 430 meter. Permainan sabar kamu efektif memecah konsentrasi lawan, namun perlu variasi serangan agar tidak mudah terbaca. Asah ketajaman pukulan melalui menu Pemilihan pukulan saat rally panjang.",
+        "recommended_drills": [
+          "Lob",
+          "Pemilihan pukulan"
+        ]
+      },
+      {
+        "slot_index": 3,
+        "playstyle_tag": "Pejuang area belakang",
+        "coach_note": "Kamu punya mobilitas luar biasa dengan jarak tempuh tertinggi mencapai 482 meter dan rating solid 8.8. Kontribusi 33 lob serta 3 backwall FH menunjukkan pertahanan kamu sangat ulet menghadapi tekanan. Teruskan ketenangan ini dengan mempertajam teknik Baca permainan lawan agar transisi serangan lebih mematikan.",
+        "recommended_drills": [
+          "Backwall FH",
+          "Baca permainan lawan"
+        ]
+      }
+    ]
+  },
+  "benchmarks": {
+    "cvModels": {
+      "yolov8m_player_640": {
+        "ms_per_frame": 651.8,
+        "fps": 1.53,
+        "avg_players_in_court": 3.25,
+        "four_players_recall_pct": 81.2
+      },
+      "yolo_pose_13kp_1280_default": {
+        "ms_per_frame": 2301.9,
+        "fps": 0.43
+      },
+      "yolo_pose_13kp_640": {
+        "ms_per_frame": 610.5,
+        "fps": 1.64,
+        "avg_players_in_court": 0.27,
+        "four_players_recall_pct": 6.6
+      },
+      "yolo_pose_13kp_480_fast": {
+        "ms_per_frame": 347.3,
+        "fps": 2.88
+      },
+      "yolo_court_keypoints_640": {
+        "ms_per_frame": 92.2,
+        "fps": 10.85,
+        "court_detected_rate_pct": 0,
+        "note": "Fails or drifts on low eye-level back-glass cameras; Fixed 12-point Homography (0.0845m error, 0ms/frame) is strictly superior for fixed court mounts."
+      },
+      "tracknet_inpaintnet_ensemble_default": {
+        "ms_per_frame": 2236.4,
+        "fps": 0.45,
+        "ball_visibility_pct": 62.5
+      },
+      "tracknet_nonoverlap_step8": {
+        "ms_per_frame": 341,
+        "fps": 2.93,
+        "ball_visibility_pct": 20.3,
+        "speedup_vs_default": 6.56
+      },
+      "two_stage_zoom_yolov8n_pose_poc": {
+        "ms_per_frame": 158.7,
+        "fps": 6.3,
+        "four_players_recall_pct": 79.7,
+        "note": "Near ROI (imgsz=480) + 2x Far-Court Zoom Crop (imgsz=544) recovers small far-court players behind net with 17 COCO pose joints."
+      }
+    },
+    "pipelineTotals": {
+      "peak_ram_mb": 1560.8,
+      "default_ai_padel_coach_cpu_ms_per_frame": 5282.2,
+      "default_ai_padel_coach_cpu_fps": 0.19,
+      "default_30min_match_cpu_hours": 79.23,
+      "optimized_cpu_ms_per_frame": 688.3,
+      "optimized_cpu_fps": 1.45,
+      "estimated_nvidia_t4_gpu_fps": 42,
+      "estimated_nvidia_t4_30min_match_minutes": 21.4,
+      "estimated_nvidia_l4_gpu_fps": 85,
+      "estimated_nvidia_l4_30min_match_minutes": 10.6
+    },
+    "fullMatchExecution": {
+      "video_duration_sec": 595,
+      "raw_total_frames": 17850,
+      "pose_sampled_frames": 1785,
+      "rendered_fps": 15,
+      "full_match_processing_sec": 305.7,
+      "peak_rss_mb": 591.6,
+      "two_stage_pose_ms_per_frame": 158.7,
+      "two_stage_4player_recall_pct": 79.7,
+      "cumulative_distance_m": [
+        274.4,
+        151,
+        429.9,
+        482.3
+      ],
+      "tracking_video_mb": 43.13,
+      "radar_2d_video_mb": 9.83
+    },
+    "imuReferenceDataset": {
+      "DecisionTree": {
+        "accuracy": 0.5994,
+        "f1_macro": 0.5988,
+        "train_sec": 0.692,
+        "infer_total_ms": 2.758
+      },
+      "KNN (k=5)": {
+        "accuracy": 0.8269,
+        "f1_macro": 0.8211,
+        "train_sec": 0.002,
+        "infer_total_ms": 91.284
+      },
+      "SVM (RBF)": {
+        "accuracy": 0.9256,
+        "f1_macro": 0.9201,
+        "train_sec": 0.522,
+        "infer_total_ms": 691.129
+      },
+      "Dense MLP": {
+        "accuracy": 0.8827,
+        "f1_macro": 0.8757,
+        "train_sec": 31.871,
+        "infer_total_ms": 10.297
+      },
+      "1D-CNN (PyTorch)": {
+        "accuracy": 0.8984,
+        "f1_macro": 0.8951,
+        "train_sec": 37.836,
+        "infer_total_ms": 65.437
+      }
+    }
+  },
+  "uiContract": {
+    "session": {
+      "matches": [
+        {
+          "id": "poc-M1",
+          "label": "M1",
+          "score": "4–3",
+          "players": [
+            {
+              "id": "poc-p1",
+              "name": "Pemain A1 (#5 Abu)",
+              "team": "A",
+              "position": "kiri",
+              "x": 16.4,
+              "y": 21.7,
+              "rating": 8.8,
+              "tag": "Raja net agresif",
+              "shots": 68,
+              "winners": 3,
+              "distanceM": 274,
+              "moments": [
+                {
+                  "time": "00:40",
+                  "label": "Lob"
+                },
+                {
+                  "time": "00:46",
+                  "label": "Smash x3 / x4"
+                },
+                {
+                  "time": "01:16",
+                  "label": "Forehand"
+                }
+              ],
+              "totalClips": 7
+            },
+            {
+              "id": "poc-p2",
+              "name": "Pemain A2 (Hitam)",
+              "team": "A",
+              "position": "kanan",
+              "x": 18.1,
+              "y": 76.9,
+              "rating": 8.1,
+              "tag": "Spesialis backhand tajam",
+              "shots": 40,
+              "winners": 1,
+              "distanceM": 151,
+              "moments": [
+                {
+                  "time": "01:24",
+                  "label": "Forehand"
+                },
+                {
+                  "time": "01:34",
+                  "label": "Smash x3 / x4"
+                },
+                {
+                  "time": "01:39",
+                  "label": "Forehand"
+                }
+              ],
+              "totalClips": 6
+            },
+            {
+              "id": "poc-p3",
+              "name": "Pemain B1 (Kiri)",
+              "team": "B",
+              "position": "kiri",
+              "x": 88,
+              "y": 20,
+              "rating": 8.9,
+              "tag": "Pengatur tempo lob",
+              "shots": 73,
+              "winners": 2,
+              "distanceM": 430,
+              "moments": [
+                {
+                  "time": "00:28",
+                  "label": "Lob"
+                },
+                {
+                  "time": "04:40",
+                  "label": "Backwall FH"
+                },
+                {
+                  "time": "06:14",
+                  "label": "Volley FH winner"
+                }
+              ],
+              "totalClips": 6
+            },
+            {
+              "id": "poc-p4",
+              "name": "Pemain B2 (Kanan)",
+              "team": "B",
+              "position": "kanan",
+              "x": 88,
+              "y": 73.5,
+              "rating": 8.8,
+              "tag": "Pejuang area belakang",
+              "shots": 54,
+              "winners": 1,
+              "distanceM": 482,
+              "moments": [
+                {
+                  "time": "00:07",
+                  "label": "Lob"
+                },
+                {
+                  "time": "00:39",
+                  "label": "Lob"
+                },
+                {
+                  "time": "00:52",
+                  "label": "Lob"
+                }
+              ],
+              "totalClips": 9
+            }
+          ],
+          "compare": [
+            {
+              "label": "Poin rally menang",
+              "a": 10,
+              "b": 9
+            },
+            {
+              "label": "Smash",
+              "a": 2,
+              "b": 0
+            },
+            {
+              "label": "Rally ≥ 8 pukulan",
+              "a": 5,
+              "b": 7
+            }
+          ],
+          "href": "/ai-demo/match?source=poc"
+        }
+      ],
+      "pricePerPlayer": 25000,
+      "pricePerSession": 75000
+    },
+    "match": {
+      "id": "poc-M1",
+      "label": "Match 1 (PoC YouTube)",
+      "event": {
+        "title": "Basecamp Padel Battle",
+        "date": "2026-11-14",
+        "href": "/ai-demo?source=poc"
+      },
+      "venue": "Padel Hubz, Court 2",
+      "timeRange": "Menit 29:50–39:45 (Stream)",
+      "teamA": [
+        "Pemain A1 (#5 Abu)",
+        "Pemain A2 (Hitam)"
+      ],
+      "teamB": [
+        "Pemain B1 (Kiri)",
+        "Pemain B2 (Kanan)"
+      ],
+      "sets": [
+        {
+          "a": 4,
+          "b": 3
+        }
+      ],
+      "videoUrl": "https://basecamppadel.dirayatech.workers.dev/classes/videos/a1000000-0000-4000-8000-000000000001.mp4",
+      "video2dUrl": "https://basecamppadel.dirayatech.workers.dev/classes/videos/a1000000-0000-4000-8000-000000000002.mp4",
+      "stats": [
+        {
+          "key": "points",
+          "label": "Poin rally menang",
+          "a": 10,
+          "b": 9
+        },
+        {
+          "key": "smash",
+          "label": "Smash (Datar & x3/x4)",
+          "a": 2,
+          "b": 0
+        },
+        {
+          "key": "volley",
+          "label": "Volley & Dejada di net",
+          "a": 23,
+          "b": 24
+        },
+        {
+          "key": "bandeja",
+          "label": "Bandeja & Víbora",
+          "a": 0,
+          "b": 1
+        },
+        {
+          "key": "lob",
+          "label": "Lob",
+          "a": 30,
+          "b": 86
+        },
+        {
+          "key": "wall",
+          "label": "Kaca (Backwall & Bajada)",
+          "a": 0,
+          "b": 5
+        },
+        {
+          "key": "groundstroke",
+          "label": "Forehand & Backhand",
+          "a": 43,
+          "b": 3
+        },
+        {
+          "key": "rally",
+          "label": "Rally panjang (≥8 pukulan)",
+          "a": 5,
+          "b": 7
+        }
+      ],
+      "moments": [
+        {
+          "id": "shot-003",
+          "time": "00:07",
+          "startSec": 7,
+          "label": "Lob",
+          "who": "Pemain B2",
+          "team": "B",
+          "statKey": "lob",
+          "key": false,
+          "thumbnailUrl": "/poc-ai/thumbs/clip_11.jpg"
+        },
+        {
+          "id": "mom-rally-2",
+          "time": "00:25",
+          "startSec": 25,
+          "label": "Rally 25 pukulan",
+          "who": "Semua",
+          "team": "B",
+          "statKey": "rally",
+          "key": true,
+          "thumbnailUrl": "/poc-ai/thumbs/clip_12.jpg"
+        },
+        {
+          "id": "shot-011",
+          "time": "00:28",
+          "startSec": 28,
+          "label": "Lob",
+          "who": "Pemain B1",
+          "team": "B",
+          "statKey": "lob",
+          "key": false
+        },
+        {
+          "id": "shot-018",
+          "time": "00:39",
+          "startSec": 39,
+          "label": "Lob",
+          "who": "Pemain B2",
+          "team": "B",
+          "statKey": "lob",
+          "key": false
+        },
+        {
+          "id": "shot-019",
+          "time": "00:40",
+          "startSec": 40,
+          "label": "Lob",
+          "who": "Pemain A1",
+          "team": "A",
+          "statKey": "lob",
+          "key": false
+        },
+        {
+          "id": "shot-023",
+          "time": "00:46",
+          "startSec": 46,
+          "label": "Smash x3 / x4",
+          "who": "Pemain A1",
+          "team": "A",
+          "statKey": "smash",
+          "key": false
+        },
+        {
+          "id": "shot-027",
+          "time": "00:52",
+          "startSec": 52,
+          "label": "Lob",
+          "who": "Pemain B2",
+          "team": "B",
+          "statKey": "lob",
+          "key": false
+        },
+        {
+          "id": "mom-rally-3",
+          "time": "01:06",
+          "startSec": 66,
+          "label": "Rally 32 pukulan",
+          "who": "Semua",
+          "team": "B",
+          "statKey": "rally",
+          "key": true,
+          "thumbnailUrl": "/poc-ai/thumbs/clip_02.jpg"
+        },
+        {
+          "id": "shot-035",
+          "time": "01:07",
+          "startSec": 67,
+          "label": "Backwall FH",
+          "who": "Pemain B2",
+          "team": "B",
+          "statKey": "wall",
+          "key": false
+        },
+        {
+          "id": "shot-040",
+          "time": "01:16",
+          "startSec": 76,
+          "label": "Forehand",
+          "who": "Pemain A1",
+          "team": "A",
+          "statKey": "groundstroke",
+          "key": false
+        },
+        {
+          "id": "shot-044",
+          "time": "01:22",
+          "startSec": 82,
+          "label": "Backwall BH",
+          "who": "Pemain B2",
+          "team": "B",
+          "statKey": "wall",
+          "key": false
+        },
+        {
+          "id": "shot-046",
+          "time": "01:24",
+          "startSec": 84,
+          "label": "Forehand",
+          "who": "Pemain A2",
+          "team": "A",
+          "statKey": "groundstroke",
+          "key": false
+        },
+        {
+          "id": "shot-053",
+          "time": "01:34",
+          "startSec": 94,
+          "label": "Smash x3 / x4",
+          "who": "Pemain A2",
+          "team": "A",
+          "statKey": "smash",
+          "key": false
+        },
+        {
+          "id": "shot-057",
+          "time": "01:39",
+          "startSec": 99,
+          "label": "Forehand",
+          "who": "Pemain A2",
+          "team": "A",
+          "statKey": "groundstroke",
+          "key": false
+        },
+        {
+          "id": "shot-068",
+          "time": "02:07",
+          "startSec": 127,
+          "label": "Forehand",
+          "who": "Pemain A2",
+          "team": "A",
+          "statKey": "groundstroke",
+          "key": false
+        },
+        {
+          "id": "pt-shot-080",
+          "time": "02:41",
+          "startSec": 161,
+          "label": "Poin Dejada (drop volley)",
+          "who": "Pemain B2",
+          "team": "B",
+          "statKey": "points",
+          "key": false
+        },
+        {
+          "id": "mom-rally-9",
+          "time": "04:27",
+          "startSec": 267,
+          "label": "Rally 27 pukulan",
+          "who": "Semua",
+          "team": "A",
+          "statKey": "rally",
+          "key": true,
+          "thumbnailUrl": "/poc-ai/thumbs/clip_03.jpg"
+        },
+        {
+          "id": "shot-114",
+          "time": "04:40",
+          "startSec": 280,
+          "label": "Backwall FH",
+          "who": "Pemain B1",
+          "team": "B",
+          "statKey": "wall",
+          "key": false
+        },
+        {
+          "id": "shot-122",
+          "time": "04:48",
+          "startSec": 288,
+          "label": "Backwall FH",
+          "who": "Pemain B2",
+          "team": "B",
+          "statKey": "wall",
+          "key": false
+        },
+        {
+          "id": "shot-130",
+          "time": "05:04",
+          "startSec": 304,
+          "label": "Backwall FH",
+          "who": "Pemain B2",
+          "team": "B",
+          "statKey": "wall",
+          "key": false
+        },
+        {
+          "id": "shot-134",
+          "time": "05:12",
+          "startSec": 312,
+          "label": "Forehand winner",
+          "who": "Pemain A2",
+          "team": "A",
+          "statKey": "groundstroke",
+          "key": true,
+          "thumbnailUrl": "/poc-ai/thumbs/clip_04.jpg"
+        },
+        {
+          "id": "pt-shot-134",
+          "time": "05:12",
+          "startSec": 312,
+          "label": "Poin Forehand",
+          "who": "Pemain A2",
+          "team": "A",
+          "statKey": "points",
+          "key": false
+        },
+        {
+          "id": "mom-rally-10",
+          "time": "05:18",
+          "startSec": 318,
+          "label": "Rally 37 pukulan",
+          "who": "Semua",
+          "team": "B",
+          "statKey": "rally",
+          "key": true,
+          "thumbnailUrl": "/poc-ai/thumbs/clip_05.jpg"
+        },
+        {
+          "id": "shot-171",
+          "time": "06:14",
+          "startSec": 374,
+          "label": "Volley FH winner",
+          "who": "Pemain B1",
+          "team": "B",
+          "statKey": "volley",
+          "key": true,
+          "thumbnailUrl": "/poc-ai/thumbs/clip_06.jpg"
+        },
+        {
+          "id": "pt-shot-171",
+          "time": "06:14",
+          "startSec": 374,
+          "label": "Poin Volley FH",
+          "who": "Pemain B1",
+          "team": "B",
+          "statKey": "points",
+          "key": false
+        },
+        {
+          "id": "shot-180",
+          "time": "06:46",
+          "startSec": 406,
+          "label": "Block winner",
+          "who": "Pemain B1",
+          "team": "B",
+          "statKey": "volley",
+          "key": true,
+          "thumbnailUrl": "/poc-ai/thumbs/clip_07.jpg"
+        },
+        {
+          "id": "pt-shot-180",
+          "time": "06:46",
+          "startSec": 406,
+          "label": "Poin Block",
+          "who": "Pemain B1",
+          "team": "B",
+          "statKey": "points",
+          "key": false
+        },
+        {
+          "id": "shot-223",
+          "time": "08:56",
+          "startSec": 536,
+          "label": "Volley BH winner",
+          "who": "Pemain A1",
+          "team": "A",
+          "statKey": "volley",
+          "key": true,
+          "thumbnailUrl": "/poc-ai/thumbs/clip_08.jpg"
+        },
+        {
+          "id": "pt-shot-223",
+          "time": "08:56",
+          "startSec": 536,
+          "label": "Poin Volley BH",
+          "who": "Pemain A1",
+          "team": "A",
+          "statKey": "points",
+          "key": false
+        },
+        {
+          "id": "shot-225",
+          "time": "09:12",
+          "startSec": 552,
+          "label": "Volley FH winner",
+          "who": "Pemain A1",
+          "team": "A",
+          "statKey": "volley",
+          "key": true,
+          "thumbnailUrl": "/poc-ai/thumbs/clip_09.jpg"
+        },
+        {
+          "id": "shot-230",
+          "time": "09:29",
+          "startSec": 569,
+          "label": "Block winner",
+          "who": "Pemain A1",
+          "team": "A",
+          "statKey": "volley",
+          "key": true,
+          "thumbnailUrl": "/poc-ai/thumbs/clip_10.jpg"
+        },
+        {
+          "id": "shot-232",
+          "time": "09:44",
+          "startSec": 584,
+          "label": "Bandeja",
+          "who": "Pemain B2",
+          "team": "B",
+          "statKey": "bandeja",
+          "key": false
+        }
+      ],
+      "me": {
+        "rating": 8.8,
+        "tag": "Raja net agresif",
+        "sessionRank": 2,
+        "distanceM": 274,
+        "netPct": 29,
+        "winners": 3,
+        "note": "Kamu sangat aktif menekan di area depan net dengan total 68 pukulan dan rating impresif 8.8. Sayangnya, persentase deadzone kamu masih di angka 43 persen yang bisa dimanfaatkan lawan. Coba tingkatkan lagi konsistensi penguasaan area lewat latihan Positioning agar transisi nyerang bertahan makin solid.",
+        "noteByCoach": false
+      },
+      "highlightUrl": "https://basecamppadel.dirayatech.workers.dev/classes/videos/a1000000-0000-4000-8000-000000000001.mp4"
+    },
+    "playerStats": {
+      "matchCount": 1,
+      "form": [
+        {
+          "matchId": "poc-M1",
+          "date": "2026-11-14",
+          "rating": 8.8,
+          "href": "/ai-demo/match?source=poc"
+        }
+      ],
+      "shotsOverMatches": 1,
+      "shots": [
+        {
+          "label": "Lob",
+          "count": 25
+        },
+        {
+          "label": "Forehand",
+          "count": 15
+        },
+        {
+          "label": "Dejada (drop volley)",
+          "count": 10
+        },
+        {
+          "label": "Block",
+          "count": 5
+        },
+        {
+          "label": "Backhand",
+          "count": 5
+        },
+        {
+          "label": "Return servis",
+          "count": 2
+        }
+      ],
+      "area": {
+        "spots": [
+          {
+            "x": 30,
+            "y": 61,
+            "weight": 0.9
+          },
+          {
+            "x": 28,
+            "y": 82,
+            "weight": 0.65
+          },
+          {
+            "x": 72,
+            "y": 82,
+            "weight": 0.17
+          }
+        ],
+        "insights": [
+          {
+            "value": "52%",
+            "text": "waktu di area depan net kiri"
+          },
+          {
+            "value": "29%",
+            "text": "aktif menyerang di depan net (deadzone 43%)"
+          },
+          {
+            "value": "274 m",
+            "text": "jarak lari terukur di 1 match (09:55)"
+          }
+        ]
+      },
+      "clips": [
+        {
+          "id": "shot-003",
+          "title": "Lob",
+          "date": "2026-11-14",
+          "matchLabel": "M1 · 00:07",
+          "thumbnailUrl": "https://basecamppadel.dirayatech.workers.dev/classes/photos/a1000000-0000-4000-8000-000000000101.jpg",
+          "href": "/ai-demo/match?source=poc"
+        },
+        {
+          "id": "mom-rally-2",
+          "title": "Rally 25 pukulan",
+          "date": "2026-11-14",
+          "matchLabel": "M1 · 00:25",
+          "thumbnailUrl": "https://basecamppadel.dirayatech.workers.dev/classes/photos/a1000000-0000-4000-8000-000000000102.jpg",
+          "href": "/ai-demo/match?source=poc"
+        },
+        {
+          "id": "mom-rally-3",
+          "title": "Rally 32 pukulan",
+          "date": "2026-11-14",
+          "matchLabel": "M1 · 01:06",
+          "thumbnailUrl": "https://basecamppadel.dirayatech.workers.dev/classes/photos/a1000000-0000-4000-8000-000000000103.jpg",
+          "href": "/ai-demo/match?source=poc"
+        }
+      ],
+      "totalClips": 32,
+      "clipsHref": "/ai-demo/match?source=poc"
+    },
+    "hub": {
+      "live": [],
+      "sessions": [
+        {
+          "id": "poc-session-1",
+          "date": "2026-11-14",
+          "kind": "kompetisi",
+          "title": "Basecamp Padel Battle (PoC AI Real Video)",
+          "venue": "Padel Hubz",
+          "meta": "Court 2 · 1 match dianalisis (09:55)",
+          "scores": [
+            "4–3"
+          ],
+          "ready": true,
+          "href": "/ai-demo?source=poc"
+        }
+      ],
+      "clips": [
+        {
+          "id": "shot-003",
+          "title": "Lob",
+          "meta": "Pemain B2 · 00:07",
+          "thumbnailUrl": "https://basecamppadel.dirayatech.workers.dev/classes/photos/a1000000-0000-4000-8000-000000000101.jpg",
+          "href": "/ai-demo/match?source=poc"
+        },
+        {
+          "id": "mom-rally-2",
+          "title": "Rally 25 pukulan",
+          "meta": "Semua · 00:25",
+          "thumbnailUrl": "https://basecamppadel.dirayatech.workers.dev/classes/photos/a1000000-0000-4000-8000-000000000102.jpg",
+          "href": "/ai-demo/match?source=poc"
+        },
+        {
+          "id": "mom-rally-3",
+          "title": "Rally 32 pukulan",
+          "meta": "Semua · 01:06",
+          "thumbnailUrl": "https://basecamppadel.dirayatech.workers.dev/classes/photos/a1000000-0000-4000-8000-000000000103.jpg",
+          "href": "/ai-demo/match?source=poc"
+        },
+        {
+          "id": "mom-rally-9",
+          "title": "Rally 27 pukulan",
+          "meta": "Semua · 04:27",
+          "thumbnailUrl": "https://basecamppadel.dirayatech.workers.dev/classes/photos/a1000000-0000-4000-8000-000000000104.jpg",
+          "href": "/ai-demo/match?source=poc"
+        },
+        {
+          "id": "shot-134",
+          "title": "Forehand winner",
+          "meta": "Pemain A2 · 05:12",
+          "thumbnailUrl": "https://basecamppadel.dirayatech.workers.dev/classes/photos/a1000000-0000-4000-8000-000000000105.jpg",
+          "href": "/ai-demo/match?source=poc"
+        },
+        {
+          "id": "mom-rally-10",
+          "title": "Rally 37 pukulan",
+          "meta": "Semua · 05:18",
+          "thumbnailUrl": "https://basecamppadel.dirayatech.workers.dev/classes/photos/a1000000-0000-4000-8000-000000000106.jpg",
+          "href": "/ai-demo/match?source=poc"
+        },
+        {
+          "id": "shot-171",
+          "title": "Volley FH winner",
+          "meta": "Pemain B1 · 06:14",
+          "thumbnailUrl": "https://basecamppadel.dirayatech.workers.dev/classes/photos/a1000000-0000-4000-8000-000000000107.jpg",
+          "href": "/ai-demo/match?source=poc"
+        },
+        {
+          "id": "shot-180",
+          "title": "Block winner",
+          "meta": "Pemain B1 · 06:46",
+          "thumbnailUrl": "https://basecamppadel.dirayatech.workers.dev/classes/photos/a1000000-0000-4000-8000-000000000108.jpg",
+          "href": "/ai-demo/match?source=poc"
+        }
+      ]
+    },
+    "myMatches": [
+      {
+        "id": "poc-M1",
+        "rating": 8.8,
+        "vs": "vs Pemain B1 / Pemain B2",
+        "date": "2026-11-14",
+        "href": "/ai-demo/match?source=poc"
+      }
+    ]
+  },
+  "r2Assets": {
+    "trackingVideoUrl": "https://basecamppadel.dirayatech.workers.dev/classes/videos/a1000000-0000-4000-8000-000000000001.mp4",
+    "radar2dVideoUrl": "https://basecamppadel.dirayatech.workers.dev/classes/videos/a1000000-0000-4000-8000-000000000002.mp4",
+    "thumbnailCount": 12,
+    "uploadedAt": "2026-12-04T09:50:17.964Z"
+  }
+}
