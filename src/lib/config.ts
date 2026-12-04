@@ -33,6 +33,14 @@ export const ACCOUNT_DEMO = process.env.NEXT_PUBLIC_ACCOUNT_DEMO === "1";
  */
 export const PIN_JOURNEY_LIVE = process.env.NEXT_PUBLIC_PIN_JOURNEY === "1";
 
+/**
+ * The /ai hub (recordings & analysis) is live. Off until that page exists — flip NEXT_PUBLIC_BASECAMP_AI=1
+ * when /ai ships. Until then the "Basecamp AI" menu points at the homepage, which is the Basecamp AI page.
+ */
+export const BASECAMP_AI_LIVE = process.env.NEXT_PUBLIC_BASECAMP_AI === "1";
+/** Where the "Basecamp AI" nav/footer link goes. */
+export const BASECAMP_AI_HREF = BASECAMP_AI_LIVE ? "/ai" : "/";
+
 /** Media partner logos — shown smaller, separate from the main sponsors. */
 export const MEDIA_PARTNER_LOGOS = [
   "/images/sponsors/padellens.png",

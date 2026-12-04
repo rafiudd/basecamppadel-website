@@ -10,6 +10,7 @@ type SlugRow = { slug: string | null; updated_at?: string | null };
 const STATIC_PAGES: { path: string; changeFrequency: "daily" | "weekly" | "yearly"; priority: number }[] = [
   { path: "", changeFrequency: "daily", priority: 1 },
   { path: "/jadwal", changeFrequency: "daily", priority: 0.9 },
+  { path: "/agenda", changeFrequency: "daily", priority: 0.8 },
   { path: "/liga", changeFrequency: "weekly", priority: 0.8 },
   { path: "/kelas", changeFrequency: "weekly", priority: 0.8 },
   { path: "/leaderboard", changeFrequency: "daily", priority: 0.7 },

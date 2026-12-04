@@ -1,3 +1,4 @@
+import type { AiPlayerStats } from "@/lib/basecampAi";
 import type { AwardRow, CoachReport, EventRow, HistoryRow, NextSession } from "@/lib/coachingRules";
 import type { Player, Profile } from "@/lib/database.types";
 
@@ -101,10 +102,45 @@ export const demoHistory: { history: HistoryRow[]; awards: AwardRow[]; events: E
   ],
 };
 
-export const demoRecord = { points: 45, wins: 2, losses: 1 };
+export const demoRecord = { points: 45, wins: 2, losses: 1, rank: 7 };
 
 export const demoNextSession: NextSession = { title: "Mabar with Coach #2", date: "2026-10-26", venue: "Padel Hubz", href: "/jadwal" };
 
 export const demoCandidates: Pick<Player, "id" | "name" | "gender" | "region" | "points" | "photo_url">[] = [
   { id: "demo-legacy", name: "Nadia Putri", gender: "F", region: "Purwokerto", points: 45, photo_url: null },
 ];
+
+/** Sample "Statistik AI" for /akun-demo — the shape the Basecamp AI backend will fill (src/lib/basecampAi.ts). */
+export const demoAiStats: AiPlayerStats = {
+  matchCount: 12,
+  form: [
+    ["2026-09-22", 6.8], ["2026-09-29", 7.2], ["2026-10-06", 7.0], ["2026-10-20", 7.9],
+    ["2026-11-03", 8.3], ["2026-11-10", 7.6], ["2026-11-19", 8.5], ["2026-11-26", 8.1],
+  ].map(([date, rating], i) => ({ matchId: `demo-m${i + 1}`, date: date as string, rating: rating as number, href: "/ai-demo/match" })),
+  shotsOverMatches: 5,
+  shots: [
+    { label: "Keluar back wall", count: 26 },
+    { label: "Lob", count: 33 },
+    { label: "Volley", count: 22 },
+    { label: "Bandeja", count: 11 },
+    { label: "Smash", count: 6 },
+  ],
+  area: {
+    spots: [
+      { x: 30, y: 74, weight: 0.9 },
+      { x: 66, y: 82, weight: 0.4 },
+    ],
+    insights: [
+      { value: "62%", text: "waktu di area belakang kanan" },
+      { value: "38%", text: "di net, naik dari 29% bulan lalu" },
+      { value: "13.2 km", text: "total lari di 12 match" },
+    ],
+  },
+  clips: [
+    { id: "demo-c1", title: "Keluar back wall", date: "2026-11-26", matchLabel: "Match 1", href: "/ai-demo/match" },
+    { id: "demo-c2", title: "Rally 18 pukulan", date: "2026-11-26", matchLabel: "Match 1", href: "/ai-demo/match" },
+    { id: "demo-c3", title: "Lob winner", date: "2026-11-19", matchLabel: "Match 3", href: "/ai-demo/match" },
+  ],
+  totalClips: 47,
+  clipsHref: "/ai-demo/hub",
+};

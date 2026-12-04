@@ -4,7 +4,7 @@ import { primaryButton } from "@/components/account/styles";
 import { SkillBoards } from "./SkillBoards";
 import { SkillRadar } from "./SkillRadar";
 import { ProgressChart } from "./ProgressChart";
-import { ReportCard } from "./ReportCard";
+import { CoachNoteCard, type PinProgress } from "./CoachNoteCard";
 import { card, cardTitle, NextSessionCard } from "./SideCards";
 
 /** No sent report yet: invite to the first coaching session. */
@@ -50,6 +50,8 @@ export function StatsTab({
   latest,
   nextSession,
   basePath = "/akun",
+  pin = null,
+  aiDraft = false,
 }: {
   boards: SkillBoard[];
   radar: SkillMap;
@@ -57,6 +59,10 @@ export function StatsTab({
   latest: CoachReport | null;
   nextSession?: NextSession | null;
   basePath?: string;
+  /** Journey pin progress for the Catatan Coach card (only while the journey feature is on). */
+  pin?: PinProgress | null;
+  /** Coach notes start from a Basecamp AI draft ("+ DATA AI" badge). */
+  aiDraft?: boolean;
 }) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-5 md:gap-6 items-start">
@@ -69,15 +75,7 @@ export function StatsTab({
         {latest ? (
           <>
             <Progress averages={averages} />
-            <section className={card}>
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className={cardTitle}>Catatan coach terbaru</h2>
-                <Link href={`${basePath}?tab=catatan`} className="text-sm font-bold text-indigo no-underline">
-                  Lihat semua →
-                </Link>
-              </div>
-              <ReportCard report={latest} isNew basePath={basePath} />
-            </section>
+            <CoachNoteCard report={latest} pin={pin} aiDraft={aiDraft} basePath={basePath} />
           </>
         ) : (
           <CoachingInvite />

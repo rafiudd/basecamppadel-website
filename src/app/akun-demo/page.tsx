@@ -7,7 +7,7 @@ import { demoSignOut } from "./actions";
 import { ACCOUNT_DEMO } from "@/lib/config";
 import { COACHING_SKILLS } from "@/lib/coachingSkills";
 import { LEVEL_DEFINITIONS } from "@/lib/coaching";
-import { demoCandidates, demoHistory, demoNextSession, demoProfile, demoRecord, demoReports } from "@/lib/demoAccount";
+import { demoCandidates, demoHistory, demoNextSession, demoAiStats, demoProfile, demoRecord, demoReports } from "@/lib/demoAccount";
 import { createClient } from "@/lib/supabase/server";
 import { getPinMissions } from "@/lib/server/pinJourney";
 
@@ -43,6 +43,9 @@ export default async function AkunDemoPage({
       playerName="Nadia"
       wins={empty ? 0 : demoRecord.wins}
       losses={empty ? 0 : demoRecord.losses}
+      rank={empty ? null : demoRecord.rank}
+      showAi
+      aiStats={empty ? null : demoAiStats}
       basePath="/akun-demo"
       banner={
         <DemoBanner current="/akun-demo">

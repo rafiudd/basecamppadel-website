@@ -1,18 +1,12 @@
 import Link from "next/link";
-import { matchHistory, type EventEntry, type EventKind, type NextSession } from "@/lib/coachingRules";
+import { matchHistory, type EventEntry, type NextSession } from "@/lib/coachingRules";
 import { NextSessionCard } from "./SideCards";
+import { EventHistoryRow, HistoryCardHead, MatchHistoryRow, historyCard } from "@/components/player/HistoryRows";
 import { FINAL_STAGE_LABEL, type FinalStage } from "@/lib/competition";
 import { formatDayMonthYear, formatPointsDelta, winRate } from "@/lib/format";
 import { primaryButton } from "@/components/account/styles";
 
 const card = "bg-white border border-ink/8 rounded-2xl p-5 md:p-6 flex flex-col text-ink";
-const row = "flex items-center gap-3 py-3 border-t border-ink/7";
-
-const KIND: Record<Exclude<EventKind, null>, { label: string; className: string }> = {
-  coaching: { label: "Coaching", className: "bg-win/14 text-[#23794A]" },
-  kompetisi: { label: "Kompetisi", className: "bg-coral/14 text-[#B8321A]" },
-  mabar: { label: "Mabar", className: "bg-indigo/8 text-indigo" },
-};
 
 const shortDate = (iso: string) => formatDayMonthYear(iso).replace(/ \d{4}$/, "");
 
@@ -75,57 +69,41 @@ export function HistoryTab({
         </section>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-5 md:gap-6 items-start">
-          <section className={card}>
-            <div className="flex items-baseline justify-between gap-3 pb-2.5">
-              <h2 className="font-display font-bold text-xl m-0">Semua event</h2>
-              <span className="text-caption text-ink/60">Total {points} poin</span>
-            </div>
+          <section className={historyCard}>
+            <HistoryCardHead title="Riwayat event" meta={`Total ${points} poin`} />
             {entries.map((e) => (
-              <div key={e.key} className={row}>
-                <div className="flex-none w-13 text-caption font-bold text-ink/60">{shortDate(e.date)}</div>
-                <div className="flex-1 min-w-0 flex flex-col gap-1">
-                  <span className="font-bold text-input truncate">{e.title}</span>
-                  <span className="flex gap-1.5 items-center flex-wrap">
-                    {e.kind && <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${KIND[e.kind].className}`}>{KIND[e.kind].label}</span>}
-                    <span className="text-caption text-ink/70">{detail(e)}</span>
-                  </span>
-                </div>
-                {e.reportId && (
-                  <Link href={`${basePath}?tab=catatan`} className="text-caption font-bold text-indigo no-underline whitespace-nowrap">
-                    Lihat rapor →
-                  </Link>
-                )}
-                <div className={`flex-none w-11 text-right font-display font-bold text-base ${e.points > 0 ? "text-win" : "text-ink/40"}`}>
-                  {e.points ? formatPointsDelta(e.points) : "–"}
-                </div>
-              </div>
+              <EventHistoryRow
+                key={e.key}
+                date={shortDate(e.date)}
+                title={e.title}
+                kind={e.kind}
+                detail={detail(e)}
+                points={e.points ? `${formatPointsDelta(e.points)} poin` : null}
+                action={
+                  e.reportId ? (
+                    <Link href={`${basePath}?tab=catatan`} className="text-caption font-bold text-indigo no-underline whitespace-nowrap">
+                      Lihat rapor →
+                    </Link>
+                  ) : undefined
+                }
+              />
             ))}
           </section>
 
           <div className="flex flex-col gap-5">
-            <section className={card}>
-              <h2 className="font-display font-bold text-xl m-0 pb-2.5">Riwayat match</h2>
+            <section className={historyCard}>
+              <HistoryCardHead title="Match terakhir" meta={matches.length ? `${matches.length} match tercatat` : undefined} />
               {matches.length === 0 ? (
-                <p className={`${row} m-0 text-sm text-ink/60`}>Belum ada match yang tercatat.</p>
+                <p className="m-0 py-3 text-sm text-ink/60">Belum ada match yang tercatat.</p>
               ) : (
                 matches.map((m) => (
-                  <div key={m.id} className={row}>
-                    <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-                      <span className="font-bold text-input truncate">{m.label}</span>
-                      <span className="text-caption text-ink/70 truncate">
-                        {m.partner && `bareng ${m.partner} · `}vs {m.opponent || "—"}
-                      </span>
-                    </div>
-                    {m.score && <div className="flex-none font-display font-bold text-base">{m.score}</div>}
-                    <span
-                      aria-label={m.result === "W" ? "Menang" : "Kalah"}
-                      className={`flex-none w-7 h-7 rounded-lg inline-flex items-center justify-center font-bold text-caption ${
-                        m.result === "W" ? "bg-win/14 text-[#23794A]" : "bg-loss/12 text-loss"
-                      }`}
-                    >
-                      {m.result}
-                    </span>
-                  </div>
+                  <MatchHistoryRow
+                    key={m.id}
+                    vs={`vs ${m.opponent || "—"}`}
+                    meta={[m.partner && `bareng ${m.partner}`, m.label].filter(Boolean).join(" · ")}
+                    score={m.score}
+                    result={m.result}
+                  />
                 ))
               )}
             </section>

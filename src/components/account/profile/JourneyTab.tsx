@@ -13,6 +13,7 @@ import {
 } from "@/lib/pinJourney";
 import { primaryButton } from "@/components/account/styles";
 import { card, cardTitle } from "./SideCards";
+import type { PinProgress } from "./CoachNoteCard";
 
 function isJourneyLevel(name: string): name is PlayerLevelName {
   return (PIN_JOURNEY_LEVELS as string[]).includes(name);
@@ -44,6 +45,20 @@ function PinDot({ level, size = 16 }: { level: PlayerLevelName; size?: number })
  * "Journey pin": a forward-looking, DRAFT progress view — see src/lib/pinJourney.ts. Nothing here
  * decides the player's real level; that still comes from computePlayerLevel's average score.
  */
+/** "Kuning → Biru, 7 / 10" for the Catatan Coach card; null without a level or at the top pin. */
+export function pinProgress(
+  level: { name: string } | null | undefined,
+  boards: SkillBoard[],
+  sessionsCount: number,
+  missionsByLevel: Record<PlayerLevelName, PinMission[]>,
+): PinProgress | null {
+  if (!level || !isJourneyLevel(level.name)) return null;
+  const next = nextPinLevel(level.name);
+  if (!next) return null;
+  const statuses = evaluateMissions(missionsByLevel[level.name], flattenScores(boards), sessionsCount);
+  return { from: PIN_JOURNEY_PIN[level.name], to: PIN_JOURNEY_PIN[next], done: statuses.filter((s) => s.done).length, total: statuses.length };
+}
+
 export function JourneyTab({
   level,
   boards,

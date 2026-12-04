@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { PublicShell } from "@/components/PublicShell";
 import { getEventByIdOrSlug, getEventMatches } from "@/lib/events";
 import { EventDetailClient } from "@/components/jadwal/EventDetailClient";
+import { BASECAMP_AI_LIVE } from "@/lib/config";
+import { getAiEventSession } from "@/lib/basecampAi";
 
 export const revalidate = 30;
 
@@ -36,12 +38,14 @@ export default async function JadwalDetailPage({ params }: PageProps) {
   if (!event) {
     notFound();
   }
+  const aiSession = BASECAMP_AI_LIVE ? await getAiEventSession(event.id) : null;
 
   return (
     <PublicShell>
       <EventDetailClient
         event={event}
         matches={matches}
+        aiSession={aiSession}
       />
     </PublicShell>
   );
