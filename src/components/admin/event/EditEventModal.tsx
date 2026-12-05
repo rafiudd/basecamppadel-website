@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { CheckboxField, Field, inputClass } from "@/components/ui/Field";
 import { updateCompetition } from "@/app/admin/events/actions";
 import { courtLabel, formatRupiah } from "@/lib/format";
+import { OVERLAY_THEMES } from "@/lib/overlayThemes";
 import { courtPricing, courtRentalCost, dayOfWeekFromDateStr } from "@/lib/venuePricing";
 import type { CompEvent, Court, Venue, CourtHourRate } from "@/lib/database.types";
 
@@ -35,6 +36,7 @@ export function EditEventModal({
     court_ids: event.court_ids,
     stream_urls: event.court_stream_urls ?? {},
     published: event.published,
+    overlay_theme: event.overlay_theme ?? "",
   });
   const [formKey, setFormKey] = useState(0);
   const venueCourts = courts.filter((c) => c.venue_id === venueId);
@@ -128,6 +130,12 @@ export function EditEventModal({
             ))}
           </div>
         )}
+        <Field label="Tema overlay OBS">
+          <select name="overlay_theme" defaultValue={draft.overlay_theme} className="field">
+            <option value="">Basecamp (default)</option>
+            {Object.values(OVERLAY_THEMES).map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+          </select>
+        </Field>
         <CheckboxField name="published" defaultChecked={draft.published}>Tampilkan di halaman Jadwal publik</CheckboxField>
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className="btn">Batal</button>
@@ -145,6 +153,7 @@ type Draft = {
   /** court id -> YouTube link */
   stream_urls: Record<string, string>;
   published: boolean;
+  overlay_theme: string;
 };
 
 /** The typed values of a submitted form (the hidden empty court/published inputs are skipped). */
@@ -159,5 +168,6 @@ function readDraft(fd: FormData): Draft {
     court_ids: fd.getAll("court_ids").map(String).filter(Boolean),
     stream_urls,
     published: fd.getAll("published").includes("on"),
+    overlay_theme: String(fd.get("overlay_theme") ?? ""),
   };
 }

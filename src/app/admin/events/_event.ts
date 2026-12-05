@@ -28,6 +28,7 @@ export function readDetails(fd: FormData) {
     whatsapp_url: () => str(fd, "whatsapp_url") || null,
     match_minutes: () => Math.max(5, int(fd, "match_minutes", 20)),
     published: () => fd.getAll("published").includes("on"),
+    overlay_theme: () => str(fd, "overlay_theme") || null,
   };
   // an unchecked checkbox sends nothing, so forms mark these two with an empty hidden input
   return Object.fromEntries(

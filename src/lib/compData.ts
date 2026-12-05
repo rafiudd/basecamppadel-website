@@ -123,7 +123,8 @@ export async function offAirFallback(supabase: AnySupa, eventId: string, courtId
   });
 }
 
-export type OverlayPlayer = { name: string; photoUrl: string | null };
+/** `cutout`: a transparent full-body photo (drawn standing beside the VS panel) rather than a portrait. */
+export type OverlayPlayer = { name: string; photoUrl: string | null; cutout?: boolean };
 export type OverlayMatch = Match & { team_a_players?: OverlayPlayer[]; team_b_players?: OverlayPlayer[] };
 
 /**

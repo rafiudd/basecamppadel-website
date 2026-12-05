@@ -278,6 +278,8 @@ export type CompEvent = {
   reclub_last_synced_at?: string | null;
   /** Persiapan (venue, coach, equipment); absent on events made before it existed — read via normalizePrep. */
   prep?: EventPrep | null;
+  /** Key into OVERLAY_THEMES (src/lib/overlayThemes.ts); absent/null = the default Basecamp overlay. */
+  overlay_theme?: string | null;
   created_at: string;
 };
 
