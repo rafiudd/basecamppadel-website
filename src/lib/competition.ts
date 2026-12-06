@@ -341,8 +341,10 @@ export type GroupResult = { label: string; ranked: StandingRow[] };
 
 /**
  * First-round slots in bracket order (pairs [0,1], [2,3], …); null = bye.
- * Cross seeding A1–B2, B1–A2 (4 groups: A1–B2, C1–D2, B1–A2, D1–C2) when qualifiers fill the
- * bracket exactly with top 2 from an even number of groups; otherwise standard seeding by tier
+ * Cross seeding when qualifiers fill the bracket exactly with top 2 from an even number of groups:
+ * each group is crossed with the one half the list away — 2 groups: A1–B2, B1–A2; 4 groups:
+ * A1–C2, B1–D2 (top half), C1–A2, D1–B2 (bottom half), so A↔C and B↔D, and the two teams of a
+ * group sit in opposite halves (they can only meet in the final). Otherwise standard seeding by tier
  * (all group winners first, best record first, so byes go to the best winners), then teams from the
  * same group meeting in round 1 are swapped apart.
  */
@@ -354,9 +356,10 @@ export function buildFirstRound(groups: GroupResult[], advance: number): (string
   if (advance === 2 && groups.length % 2 === 0 && q === p) {
     const top: (string | null)[] = [];
     const bottom: (string | null)[] = [];
-    for (let i = 0; i < groups.length; i += 2) {
+    const half = groups.length / 2;
+    for (let i = 0; i < half; i++) {
       const x = groups[i];
-      const y = groups[i + 1];
+      const y = groups[i + half];
       top.push(at(x, 0), at(y, 1));
       bottom.push(at(y, 0), at(x, 1));
     }

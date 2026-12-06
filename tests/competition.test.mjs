@@ -131,10 +131,13 @@ test("bracket: seeding silang 2 grup (contoh task) sampai juara", () => {
   });
 });
 
-test("bracket: seeding silang 4 grup", () => {
+test("bracket: seeding silang 4 grup — A↔C, B↔D", () => {
   const g = (label) => ({ label, ranked: [1, 2].map((i) => ({ teamId: `${label}${i}`, wins: 3 - i, diff: 0, gw: 0 })) });
   const first = buildFirstRound([g("A"), g("B"), g("C"), g("D")], 2);
-  assert.deepEqual(first, ["A1", "B2", "C1", "D2", "B1", "A2", "D1", "C2"]);
+  assert.deepEqual(first, ["A1", "C2", "B1", "D2", "C1", "A2", "D1", "B2"]);
+  // the two teams of each group land in opposite halves, so they can only meet in the final
+  const halfOf = (id) => (first.indexOf(id) < 4 ? "top" : "bottom");
+  for (const label of ["A", "B", "C", "D"]) assert.notEqual(halfOf(`${label}1`), halfOf(`${label}2`));
 });
 
 test("bracket: bye ke juara grup dengan rekor terbaik, tanpa tim satu grup bertemu", () => {
