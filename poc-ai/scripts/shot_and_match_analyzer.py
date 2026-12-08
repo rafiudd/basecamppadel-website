@@ -13,9 +13,18 @@ Reads:
 Writes:
 - `public/poc-ai/thumbs/*.jpg` (real video thumbnails for highlight moments)
 - `src/data/poc-ai-result.json` (complete data contract for `src/lib/basecampAi.ts` + PoC benchmark metadata)
+
+Job mode (`--job poc-ai/jobs/<id>`): reads `<job>/tracks.json` + `<job>/calibration.json` (and the
+TrackNet ball track `<job>/ball_track.json` when there is one: shots & rallies then come from
+shot_detection.py instead of the 3 fps colour-ball rule below), takes titles,
+venue, player names and the official score from job.json, and writes `<job>/result.json` and
+`<job>/media/thumbs/`. Media URLs in that result are relative to the job folder (`media/...`);
+the website prefixes them with its own media route.
 """
+import argparse
 import json
 import os
+import sys
 import time
 from collections import Counter
 from pathlib import Path
@@ -26,12 +35,55 @@ import numpy as np
 from pydantic import BaseModel, Field
 
 MASTER_TEKNIK_PATH = Path("poc-ai/configs/master_teknik_prod.json")
+
+# Sanity guards for the colour-based ball tracker. On the C2 camera the ball is found in ~40% of the
+# sampled frames; when it is "found" in far more, the tracker is locking onto other yellow-green
+# pixels (turf glare, skin, clothing), pauses between points vanish and whole games merge into one
+# "rally" (seen on a phone/DroidCam recording: 92% of frames, 3 rallies, one of 293 shots).
+BALL_UNRELIABLE_RATE = 0.70
+# A padel rally rarely goes past ~30 shots or ~60 s; longer ones are tracker artefacts.
+MAX_PLAUSIBLE_RALLY_SHOTS = 40
+MAX_PLAUSIBLE_RALLY_SEC = 90.0
 TRACKS_PATH = Path("poc-ai/outputs/full_match_tracks.json")
 BENCH_PATH = Path("poc-ai/outputs/model_benchmarks.json")
 IMU_BENCH_PATH = Path("poc-ai/outputs/imu_shot_benchmark.json")
 FULL_VIDEO = Path("poc-ai/raw_videos/single_match_full.mp4")
 THUMBS_DIR = Path("public/poc-ai/thumbs")
 OUT_JSON = Path("src/data/poc-ai-result.json")
+
+# Pixel thresholds of the original C2 camera; job mode replaces them from the calibration geometry.
+LOB_BALL_Y = 208.0        # ball above this pixel row (far half) counts as a high lob
+WRIST_PX = 52.0           # ball within this many px of a wrist counts as "at the racket"
+WRIST_PX_DIV = 60.0
+THUMB_CROP_Y = 396        # thumbnails are cut above the OBS score bar
+THUMB_URL_PREFIX = "/poc-ai/thumbs/"
+
+# Match/session metadata written into the UI contract. Defaults = the original YouTube PoC match.
+META = {
+    "match_id": "poc-M1",
+    "session_id": "poc-session-1",
+    "date": "2026-11-14",
+    "event_title": "Basecamp Padel Battle",
+    "session_title": "Basecamp Padel Battle (PoC AI Real Video)",
+    "match_label": "Match 1 (PoC YouTube)",
+    "kind": "kompetisi",
+    "venue": "Padel Hubz",
+    "court": "Court 2",
+    "time_range": "Menit 29:50–39:45 (Stream)",
+    "duration_label": "09:55",
+    "video_url": "/poc-ai/match_tracking.mp4",
+    "video2d_url": "/poc-ai/match_2d.mp4",
+    "href_event": "/ai-demo?source=poc",
+    "href_match": "/ai-demo/match?source=poc",
+    "official_sets": None,  # [{"a": 6, "b": 4}, ...] when the real score is known
+    "source_video": {
+        "youtubeUrl": "https://www.youtube.com/watch?v=BMZvTDYtdYs",
+        "title": "Basecamp Padel Battle At Padel Hubz C2",
+        "isolatedMatchWindow": "29:50 – 39:45 (595 detik / 1 match utuh)",
+        "venue": "Padel Hubz",
+        "court": "Court 2",
+    },
+}
 
 # Player display labels for the 4 detected court positions (unclaimed neutral + jersey identifier)
 PLAYER_SLOTS = [
@@ -156,7 +208,7 @@ def classify_shot_master_teknik(
         return "Return servis"
 
     # 2. High-arc Lob (ball high in image y < 210 or slow high cross-net flight_dt >= 1.35s)
-    if (ball_px and ball_px[1] < 208 and dist_to_net > 3.5) or (flight_dt >= 1.38 and dist_to_net > 4.2 and not is_overhead):
+    if (ball_px and ball_px[1] < LOB_BALL_Y and dist_to_net > 3.5) or (flight_dt >= 1.38 and dist_to_net > 4.2 and not is_overhead):
         return "Lob"
 
     # 3. Overhead family (Smash x3/x4, Smash datar, Bandeja, Víbora)
@@ -246,8 +298,8 @@ def detect_shots_and_rallies(records: list[dict], valid_teknik_names: set[str]) 
                         hx, hy = p["kps"][h_idx]
                         if hx > 1 and hy > 1:
                             d_px = float(np.hypot(hx - bpx[0], hy - bpx[1]))
-                            if d_px < 52.0:
-                                dm = min(dm, 1.1 + d_px / 60.0)
+                            if d_px < WRIST_PX:
+                                dm = min(dm, 1.1 + d_px / WRIST_PX_DIV)
                 if dm < best_dist:
                     best_dist = dm
                     best_slot = s
@@ -336,10 +388,10 @@ def extract_thumbnails(moments: list[dict]):
         ok, frame = cap.read()
         if ok:
             # Crop above OBS bar or resize cleanly to 16:9 thumbnail
-            thumb = cv2.resize(frame[:396, :], (480, 270))
+            thumb = cv2.resize(frame[:THUMB_CROP_Y, :], (480, 270))
             fname = f"clip_{i+1:02d}.jpg"
             cv2.imwrite(str(THUMBS_DIR / fname), thumb, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
-            m["thumbnailUrl"] = f"/poc-ai/thumbs/{fname}"
+            m["thumbnailUrl"] = f"{THUMB_URL_PREFIX}{fname}"
     cap.release()
 
 
@@ -356,17 +408,23 @@ def generate_gemini_analysis(
     """
     api_key = load_env_key()
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY missing")
+        # No key: finish with the template notes below instead of failing the whole analysis.
+        print("GEMINI_API_KEY tidak ditemukan di .env.local/.env, catatan coach memakai template.", flush=True)
+        candidate_models: list[str] = []
+        last_err = "GEMINI_API_KEY missing"
+    else:
+        candidate_models = ["gemini-3.5-flash-lite", "gemini-4-carbon", "gemini-4-hydrogen"]
+        last_err = None
 
     from google import genai
     import base64
 
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(api_key=api_key) if api_key else None
     teknik_names = [s["name"] for s in master_skills if s["type"] == "teknik"]
     ingame_names = [s["name"] for s in master_skills if s["type"] == "in_game"]
 
     prompt_text = f"""
-Kamu adalah Head Coach Padel di Basecamp Padel Indonesia yang menganalisis hasil tracking AI dari 1 match penuh di Padel Hubz Court 2.
+Kamu adalah Head Coach Padel di Basecamp Padel Indonesia yang menganalisis hasil tracking AI dari 1 match penuh di {META['venue']} {META['court']}.
 Gunakan Bahasa Indonesia yang santai, tajam, suportif, khas coach di lapangan (pakai kata 'kamu', hindari kalimat kaku terjemahan).
 
 Daftar resmi Master Teknik Basecamp Padel (DB PROD):
@@ -394,8 +452,6 @@ Tugas:
             inputs.append({"type": "image", "data": b64, "mime_type": "image/jpeg"})
     inputs.append({"type": "text", "text": prompt_text})
 
-    candidate_models = ["gemini-3.5-flash-lite", "gemini-4-carbon", "gemini-4-hydrogen"]
-    last_err = None
     for model_id in candidate_models:
         try:
             t0 = time.perf_counter()
@@ -442,17 +498,139 @@ Tugas:
     }, {"status": "fallback", "error": last_err}
 
 
-def main():
-    master = json.loads(MASTER_TEKNIK_PATH.read_text())
-    tracks = json.loads(TRACKS_PATH.read_text())
-    bench = json.loads(BENCH_PATH.read_text()) if BENCH_PATH.exists() else {}
-    imu_bench = json.loads(IMU_BENCH_PATH.read_text()) if IMU_BENCH_PATH.exists() else {}
+def parse_official_score(text: str | None) -> list[dict] | None:
+    """'6-4' or '6-4, 3-6, 10-8' -> [{"a": 6, "b": 4}, ...]; None when empty or unreadable."""
+    if not text:
+        return None
+    sets = []
+    for part in str(text).replace("–", "-").replace("/", ",").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            a, b = (int(x.strip()) for x in part.split("-", 1))
+        except ValueError:
+            return None
+        sets.append({"a": a, "b": b})
+    return sets or None
+
+
+def configure_job(job_dir: str) -> dict:
+    """Job mode: point every path, threshold and metadata field at poc-ai/jobs/<id>/."""
+    global TRACKS_PATH, BENCH_PATH, FULL_VIDEO, THUMBS_DIR, OUT_JSON, THUMB_URL_PREFIX
+    global LOB_BALL_Y, WRIST_PX, WRIST_PX_DIV, THUMB_CROP_Y
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from job_common import fmt_mmss as _fmt, load_job, read_json
+
+    job, P = load_job(job_dir)
+    geom = read_json(P.calibration)["geometry"]
+    clip_info = read_json(P.clip_info) if P.clip_info.exists() else {}
+
+    TRACKS_PATH, FULL_VIDEO, THUMBS_DIR, OUT_JSON = P.tracks, P.clip, P.thumbs, P.result
+    BENCH_PATH = P.root / "_no_bench.json"  # benchmarks are PoC-only
+    THUMB_URL_PREFIX = "media/thumbs/"
+    LOB_BALL_Y = float(geom["lob_ball_y"])
+    WRIST_PX = float(geom["wrist_px"])
+    WRIST_PX_DIV = float(geom["wrist_px_div"])
+    THUMB_CROP_Y = int(geom["obs_top_y"]) - 1
+
+    names = (job.get("players") or [])[:4]
+    defaults = [("A", "kiri"), ("A", "kanan"), ("B", "kiri"), ("B", "kanan")]
+    for i, (team, pos) in enumerate(defaults):
+        custom = (names[i] or "").strip() if i < len(names) else ""
+        label = custom or f"Pemain {team}{1 if pos == 'kiri' else 2}"
+        PLAYER_SLOTS[i].update({"id": f"{job['id']}-p{i + 1}", "name": label, "short": label})
+
+    start, end = float(job["startSec"]), float(job["endSec"])
+    duration = clip_info.get("duration_sec") or (end - start)
+    src = job["source"]
+    META.update({
+        "match_id": f"{job['id']}-M1",
+        "session_id": f"{job['id']}-session",
+        "date": job.get("date") or time.strftime("%Y-%m-%d"),
+        "event_title": job.get("title") or "Rekaman lokal",
+        "session_title": job.get("title") or "Rekaman lokal",
+        "match_label": "Match 1",
+        "kind": job.get("kind") or "mabar",
+        "venue": job.get("venue") or "",
+        "court": job.get("court") or "",
+        "time_range": f"Menit {_fmt(start)}–{_fmt(end)}",
+        "duration_label": _fmt(duration),
+        "video_url": "media/match_tracking.mp4",
+        "video2d_url": "media/match_2d.mp4",
+        "official_sets": parse_official_score(job.get("officialScore")),
+        "source_video": {
+            "youtubeUrl": src.get("url") if src["type"] == "youtube" else None,
+            "localFile": src.get("path") if src["type"] == "file" else None,
+            "title": job.get("title"),
+            "isolatedMatchWindow": f"{_fmt(start)} – {_fmt(end)} ({int(round(duration))} detik)",
+            "venue": job.get("venue"),
+            "court": job.get("court"),
+        },
+    })
+    return job
+
+
+def main(job_dir: str | None = None):
+    job = configure_job(job_dir) if job_dir else None
+    master = json.loads(MASTER_TEKNIK_PATH.read_text(encoding="utf-8"))
+    tracks = json.loads(TRACKS_PATH.read_text(encoding="utf-8"))
+    if job:
+        bench = {"full_match_execution": {k: v for k, v in tracks.items() if k != "records"}}
+        imu_bench = {}
+    else:
+        bench = json.loads(BENCH_PATH.read_text()) if BENCH_PATH.exists() else {}
+        imu_bench = json.loads(IMU_BENCH_PATH.read_text()) if IMU_BENCH_PATH.exists() else {}
 
     valid_teknik_names = {s["name"] for s in master["skills"] if s["type"] == "teknik"}
     records = tracks["records"]
 
-    shots, rallies = detect_shots_and_rallies(records, valid_teknik_names)
+    # Shots & rallies: from the 30 fps TrackNet ball track when the job has one (see
+    # shot_detection.py), else the older rule on the 3 fps colour-ball records.
+    ball_track_path = Path(job_dir) / "ball_track.json" if job_dir else None
+    inferred_shots = 0
+    if ball_track_path is not None and ball_track_path.exists():
+        from shot_detection import detect as detect_from_ball_track
+
+        shots, rallies, dbg = detect_from_ball_track(
+            json.loads(ball_track_path.read_text(encoding="utf-8")),
+            records,
+            json.loads((Path(job_dir) / "calibration.json").read_text(encoding="utf-8")),
+            valid_teknik_names,
+            [PLAYER_SLOTS[i]["short"] for i in range(4)],
+        )
+        for sh in shots:
+            sh["statKey"] = TEKNIK_TO_STATKEY.get(sh["teknik"], "groundstroke")
+            sh.pop("_feats", None)
+        inferred_shots = sum(1 for sh in shots if sh.get("detected") == "inferred")
+        shot_detector = "tracknet"
+        print(f"Pukulan dari lintasan bola TrackNet: {dbg}")
+    else:
+        shots, rallies = detect_shots_and_rallies(records, valid_teknik_names)
+        shot_detector = "color"
     print(f"Detected {len(shots)} Master Teknik shots across {len(rallies)} rallies!")
+
+    # Ball-tracking quality: flag a video where the colour tracker can't be trusted, and keep
+    # impossible rallies out of the moments / long-rally stats.
+    ball_rate = sum(1 for r in records if r.get("ball_m") is not None) / max(1, len(records))
+    ball_reliable = ball_rate <= BALL_UNRELIABLE_RATE
+    for r in rallies:
+        r["plausible"] = r["shot_count"] <= MAX_PLAUSIBLE_RALLY_SHOTS and r["duration_sec"] <= MAX_PLAUSIBLE_RALLY_SEC
+    implausible = sum(1 for r in rallies if not r["plausible"])
+    quality_warnings = []
+    if not ball_reliable:
+        quality_warnings.append(
+            f"Bola terdeteksi di {ball_rate:.0%} frame (normal ±30–50%): pelacak bola kemungkinan menangkap benda lain "
+            "(pantulan lampu, kulit, baju). Pukulan, teknik, rally dan skor tebakan di video ini tidak bisa dipercaya; "
+            "posisi & gerak pemain tetap valid."
+        )
+    if implausible:
+        quality_warnings.append(
+            f"{implausible} dari {len(rallies)} rally tidak wajar (> {MAX_PLAUSIBLE_RALLY_SHOTS} pukulan atau > "
+            f"{MAX_PLAUSIBLE_RALLY_SEC:.0f} dtk) dan tidak ditampilkan sebagai momen."
+        )
+    for w in quality_warnings:
+        print("PERINGATAN:", w)
 
     # Compute points & game score from rallies (Padel 4-point game approximation for Battle format)
     pts_a = sum(1 for r in rallies if r["winner_team"] == "A")
@@ -467,6 +645,10 @@ def main():
             games_a += 1
         else:
             games_b += 1
+    # The rally-based numbers above are only an estimate; the official score from the job wins.
+    score_sets = META["official_sets"] or [{"a": games_a, "b": games_b}]
+    score_label = ", ".join(f"{st['a']}–{st['b']}" for st in score_sets)
+    score_source = "resmi" if META["official_sets"] else "estimasi"
 
     # Compute per-player spatial zones, heatmap spots, speed, partner sync, and shot counts
     player_metrics = []
@@ -560,8 +742,8 @@ def main():
     def count_stat(team: str, key: str) -> int:
         return sum(1 for sh in shots if sh["team"] == team and sh["statKey"] == key)
 
-    long_rallies_a = sum(1 for r in rallies if r["shot_count"] >= 8 and r["winner_team"] == "A")
-    long_rallies_b = sum(1 for r in rallies if r["shot_count"] >= 8 and r["winner_team"] == "B")
+    long_rallies_a = sum(1 for r in rallies if r["plausible"] and r["shot_count"] >= 8 and r["winner_team"] == "A")
+    long_rallies_b = sum(1 for r in rallies if r["plausible"] and r["shot_count"] >= 8 and r["winner_team"] == "B")
 
     stats_rows = [
         {"key": "points", "label": "Poin rally menang", "a": pts_a, "b": pts_b},
@@ -577,7 +759,7 @@ def main():
     # Build clickable Moments (`AiMatchMoment[]`) with exact seek `startSec` (2s lead-in before shot!)
     moments = []
     # 1. Include long rallies
-    for r in sorted(rallies, key=lambda x: x["shot_count"], reverse=True)[:4]:
+    for r in sorted((r for r in rallies if r["plausible"]), key=lambda x: x["shot_count"], reverse=True)[:4]:
         if r["shot_count"] >= 6:
             s_sec = max(0, int(round(r["start_sec"] - 1)))
             moments.append({
@@ -690,16 +872,16 @@ def main():
     ai_session = {
         "matches": [
             {
-                "id": "poc-M1",
+                "id": META["match_id"],
                 "label": "M1",
-                "score": f"{games_a}–{games_b}",
+                "score": score_label,
                 "players": session_players,
                 "compare": [
                     {"label": "Poin rally menang", "a": pts_a, "b": pts_b},
                     {"label": "Smash", "a": count_stat("A", "smash"), "b": count_stat("B", "smash")},
                     {"label": "Rally ≥ 8 pukulan", "a": long_rallies_a, "b": long_rallies_b},
                 ],
-                "href": "/ai-demo/match?source=poc",
+                "href": META["href_match"],
             }
         ],
         "pricePerPlayer": 25000,
@@ -707,20 +889,20 @@ def main():
     }
 
     ai_match = {
-        "id": "poc-M1",
-        "label": "Match 1 (PoC YouTube)",
+        "id": META["match_id"],
+        "label": META["match_label"],
         "event": {
-            "title": "Basecamp Padel Battle",
-            "date": "2026-11-14",
-            "href": "/ai-demo?source=poc",
+            "title": META["event_title"],
+            "date": META["date"],
+            "href": META["href_event"],
         },
-        "venue": "Padel Hubz, Court 2",
-        "timeRange": "Menit 29:50–39:45 (Stream)",
+        "venue": ", ".join(x for x in (META["venue"], META["court"]) if x),
+        "timeRange": META["time_range"],
         "teamA": [PLAYER_SLOTS[0]["name"], PLAYER_SLOTS[1]["name"]],
         "teamB": [PLAYER_SLOTS[2]["name"], PLAYER_SLOTS[3]["name"]],
-        "sets": [{"a": games_a, "b": games_b}],
-        "videoUrl": "/poc-ai/match_tracking.mp4",
-        "video2dUrl": "/poc-ai/match_2d.mp4",
+        "sets": score_sets,
+        "videoUrl": META["video_url"],
+        "video2dUrl": META["video2d_url"],
         "stats": stats_rows,
         "moments": moments,
         "me": {
@@ -733,17 +915,17 @@ def main():
             "note": fg_ins.get("coach_note", ""),
             "noteByCoach": False,
         },
-        "highlightUrl": "/poc-ai/match_tracking.mp4",
+        "highlightUrl": META["video_url"],
     }
 
     ai_player_stats = {
         "matchCount": 1,
         "form": [
             {
-                "matchId": "poc-M1",
-                "date": "2026-11-14",
+                "matchId": META["match_id"],
+                "date": META["date"],
                 "rating": fpm["rating"],
-                "href": "/ai-demo/match?source=poc",
+                "href": META["href_match"],
             }
         ],
         "shotsOverMatches": 1,
@@ -756,37 +938,37 @@ def main():
             "insights": [
                 {"value": f"{fpm['dominant_zone_pct']}%", "text": f"waktu di {fpm['dominant_zone_label']}"},
                 {"value": f"{fpm['net_pct']}%", "text": f"aktif menyerang di depan net (deadzone {fpm['deadzone_pct']}%)"},
-                {"value": f"{fpm['distance_m']} m", "text": "jarak lari terukur di 1 match (09:55)"},
+                {"value": f"{fpm['distance_m']} m", "text": f"jarak lari terukur di 1 match ({META['duration_label']})"},
             ],
         },
         "clips": [
             {
                 "id": m["id"],
                 "title": m["label"],
-                "date": "2026-11-14",
+                "date": META["date"],
                 "matchLabel": f"M1 · {m['time']}",
                 "thumbnailUrl": m.get("thumbnailUrl"),
-                "href": "/ai-demo/match?source=poc",
+                "href": META["href_match"],
             }
             for m in [x for x in moments if x.get("thumbnailUrl")][:3]
         ],
         "totalClips": len(moments),
-        "clipsHref": "/ai-demo/match?source=poc",
+        "clipsHref": META["href_match"],
     }
 
     ai_hub = {
         "live": [],
         "sessions": [
             {
-                "id": "poc-session-1",
-                "date": "2026-11-14",
-                "kind": "kompetisi",
-                "title": "Basecamp Padel Battle (PoC AI Real Video)",
-                "venue": "Padel Hubz",
-                "meta": "Court 2 · 1 match dianalisis (09:55)",
-                "scores": [f"{games_a}–{games_b}"],
+                "id": META["session_id"],
+                "date": META["date"],
+                "kind": META["kind"],
+                "title": META["session_title"],
+                "venue": META["venue"],
+                "meta": " · ".join(x for x in (META["court"], f"1 match dianalisis ({META['duration_label']})") if x),
+                "scores": [score_label],
                 "ready": True,
-                "href": "/ai-demo?source=poc",
+                "href": META["href_event"],
             }
         ],
         "clips": [
@@ -795,7 +977,7 @@ def main():
                 "title": m["label"],
                 "meta": f"{m['who']} · {m['time']}",
                 "thumbnailUrl": m.get("thumbnailUrl"),
-                "href": "/ai-demo/match?source=poc",
+                "href": META["href_match"],
             }
             for m in [x for x in moments if x.get("thumbnailUrl")][:8]
         ],
@@ -803,11 +985,11 @@ def main():
 
     ai_my_matches = [
         {
-            "id": "poc-M1",
+            "id": META["match_id"],
             "rating": fpm["rating"],
             "vs": f"vs {PLAYER_SLOTS[2]['short']} / {PLAYER_SLOTS[3]['short']}",
-            "date": "2026-11-14",
-            "href": "/ai-demo/match?source=poc",
+            "date": META["date"],
+            "href": META["href_match"],
         }
     ]
 
@@ -815,12 +997,18 @@ def main():
 
     payload = {
         "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "sourceVideo": {
-            "youtubeUrl": "https://www.youtube.com/watch?v=BMZvTDYtdYs",
-            "title": "Basecamp Padel Battle At Padel Hubz C2",
-            "isolatedMatchWindow": "29:50 – 39:45 (595 detik / 1 match utuh)",
-            "venue": "Padel Hubz",
-            "court": "Court 2",
+        "sourceVideo": META["source_video"],
+        "score": {"label": score_label, "source": score_source, "estimatedRallyPoints": {"a": pts_a, "b": pts_b}},
+        "shotCount": len(shots),
+        "rallyCount": len(rallies),
+        "quality": {
+            "ballDetectionRate": round(ball_rate, 3),
+            "ballReliable": ball_reliable,
+            "implausibleRallies": implausible,
+            "shotDetector": shot_detector,
+            # hits the camera could not see, placed by the alternating-teams rule (shot_detection.py)
+            "inferredShots": inferred_shots,
+            "warnings": quality_warnings,
         },
         "masterTeknikSource": {
             "db": master["sourceDb"],
@@ -849,10 +1037,13 @@ def main():
     }
 
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
-    OUT_JSON.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+    OUT_JSON.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote complete UI contract & PoC analytics -> {OUT_JSON}")
     print("Master Teknik shot breakdown:", dict(full_shot_distribution.most_common()))
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--job", help="Job folder (poc-ai/jobs/<id>); omit to rerun the original PoC analysis")
+    args = parser.parse_args()
+    main(args.job)

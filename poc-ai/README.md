@@ -11,6 +11,10 @@ Direktori ini berisi skrip riset, benchmark, dan Proof of Concept (PoC) analisis
 - `scripts/calibrate_court.py` — Kalibrasi homografi 12 titik lapangan (`10m × 20m`, error `8,45 cm`).
 - `scripts/run_padel_coach_poc.py` — Benchmark 4 sub-model `OmarhAhmed/ai-padel-coach` + pelacakan Two-Stage Zoom `YOLOv8n-Pose` & render video H.264 Tracking + Peta 2D.
 - `scripts/shot_and_match_analyzer.py` — Klasifikasi pukulan ke Master Teknik DB `PROD`, ekstraksi *thumbnail*, dan generasi evaluasi taktis + *Draft Catatan Coach* via Google Gemini Interactions API (`google-genai`).
+- `scripts/ball_tracknet.py` — Deteksi bola TrackNetV3 di GPU untuk semua frame (30 fps) → `<job>/ball_track.json`. Dipakai `run_padel_coach_poc.py` dalam mode job.
+- `scripts/shot_detection.py` — Pukulan & rally dari lintasan bola TrackNet (lihat *Pukulan & rally dari lintasan bola* di bawah). Dipakai analyzer bila `ball_track.json` ada.
+- `scripts/job_runner.py`, `scripts/job_common.py` — Menjalankan langkah job Studio AI lokal (`prepare`, `calibrate`, `analyze`, `scan`, `matches`) dan menulis `status.json` + `log.txt`.
+- `scripts/scan_live_matches.py` — Scan live penuh: hitung pemain di lapangan tiap 2 detik untuk memotong per match.
 - `scripts/eval_imu_shot_dataset.py` — Benchmark 5 algoritma pada referensi ke-2 (`guillecartes/Padel-Shot-Classification-and-Dataset`).
 - `scripts/publish_poc_to_r2_and_dev.mjs` — Upload video & *thumbnail* ke Cloudflare R2 serta *upsert* ke koleksi `DEV.ai_sessions`, `DEV.ai_matches`, `DEV.ai_player_stats`, dan 1 event `finished` di `DEV.events`.
 
@@ -33,6 +37,64 @@ NEXT_PUBLIC_ACCOUNT_DEMO=1 npm run dev
 # - http://localhost:3000/ai-demo/hub?source=poc
 # - http://localhost:3000/akun-demo?source=poc
 ```
+
+## Studio AI Lokal di admin (`/admin/ai`)
+
+Pipeline di bawah bisa dijalankan untuk **rekaman mana pun** langsung dari admin website, di komputer sendiri (belum ada cloud GPU):
+
+```powershell
+npm run dev
+# login admin, buka http://localhost:3000/admin/ai  (menu "Lab → Basecamp AI", hanya muncul saat npm run dev)
+```
+
+**Live penuh (banyak match)**, alur utama:
+1. **Analisis baru → Live penuh**: link YouTube live (VOD, bukan yang masih siaran) atau path file video lokal, judul/venue/court.
+2. **Ambil video live penuh**: seluruh video diunduh 480p ke `poc-ai/jobs/<id>/raw/match.mp4` (file lokal dipakai langsung, tidak disalin) + frame referensi.
+3. **Kalibrasi**: sekali untuk seluruh live (kamera court statis), dipakai semua match.
+4. **Scan match** (`scripts/scan_live_matches.py`): tiap 2 detik YOLOv8n-Pose menghitung pemain di sisi dekat & jauh lapangan → `scan.json` + thumbnail per menit. Live 1,5 jam ±5 menit di RTX 3050.
+5. **Review potongan match**: timeline jumlah pemain, potongan otomatis (`detectLiveSegments` di `src/lib/aiLocal.ts`: min. pemain terlihat, penghalus, jeda masih 1 match, *lapangan kosong = ganti match*, durasi minimal). Ambang bisa digeser tanpa scan ulang; potongan bisa diubah dari posisi video (⇤/⇥), dibelah, digabung, dihapus, ditambah; isi nama pemain & skor resmi per match.
+6. **Potong & proses**: tiap potongan jadi job match `<id>-m<n>` (kalibrasi disalin), lalu dipotong → dianalisis satu per satu (langkah `matches` di `job_runner.py`). Hasil tiap match dibuka di `/ai-demo/match?source=job&job=<id>-m<n>`.
+
+Isi **Proses AI** per match (match ±9 menit, RTX 3050 laptop 4 GB; total ±5 menit):
+
+| Tahap | Script | Hasil | Waktu |
+|---|---|---|---|
+| Bola | `ball_tracknet.py` (dipanggil `run_padel_coach_poc.py`) | `ball_track.json`: posisi bola tiap frame | ±2,8 menit (±100 fps) |
+| Pemain + render | `run_padel_coach_poc.py` | `tracks.json` (pemain 3 fps, pose, posisi court) + video Tracking & Peta 2D | ±2–2,5 menit |
+| Pukulan & rally | `shot_detection.py` via `shot_and_match_analyzer.py` | rally, pukulan per pemain, teknik Master Teknik | detik |
+| Ringkasan | `shot_and_match_analyzer.py` (+ Gemini bila ada key) | `result.json` + thumbnail, peringatan kualitas di `quality.warnings` | detik |
+
+Diuji di live Padel Hubz C2 `BMZvTDYtdYs` (1:43:36): scan menemukan 7 potongan; match yang dulu dipotong manual 29:50–39:45 terdeteksi 29:27–38:45.
+
+**Satu match**: sama, tapi menit mulai–selesai diisi di form dan langsung **Proses AI** setelah kalibrasi.
+
+Catatan:
+- Isi **skor resmi** bila tahu: AI belum bisa membaca skor; tanpa ini skor hanya tebakan dari rally.
+- Semua ambang piksel (crop lapangan jauh, filter tinggi pemain, deteksi bola, lob, dll.) dihitung dari kalibrasi (`scripts/job_common.py → derive_geometry`), tidak lagi angka tetap kamera C2.
+- Semua hasil hanya di folder `poc-ai/jobs/` (gitignored). **Tidak ada yang ditulis ke Supabase, MongoDB atau R2.** Halaman dan API-nya (`/api/ai-local/*`, khusus admin) hanya hidup saat `npm run dev`, karena menjalankan proses Python di mesin.
+
+Setup Python sekali saja (Windows, dari folder project, Python 3.10–3.12):
+```powershell
+py -3.11 -m venv poc-ai\.venv
+poc-ai\.venv\Scripts\python -m pip install --upgrade pip
+poc-ai\.venv\Scripts\python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124   # GPU NVIDIA
+poc-ai\.venv\Scripts\python -m pip install -r poc-ai\requirements.txt
+```
+**Model bola TrackNetV3** (sekali, manual): unduh `TrackNetV3_ckpts.zip` dari link *checkpoints* di README [qaz812345/TrackNetV3](https://github.com/qaz812345/TrackNetV3) (lisensi MIT, termasuk checkpoint), lalu taruh `TrackNet_best.pt` (dan `InpaintNet_best.pt`) di `poc-ai/vendor/tracknetv3/`. Tanpa file ini bola memakai pelacak warna lama (`POC_BALL=color` memaksanya), yang banyak salah deteksi: kulit, baju, raket, dan bola yang dipegang antar poin. Diuji di klip C2 dan rekaman HP (LAV): ±40/40 deteksi acak TrackNet benar bola, pelacak warna ±5/40. Kecepatan ±100 frame/detik di RTX 3050. Checkpoint resminya dilatih untuk kok badminton; untuk bola padel bisa di-*fine-tune* dengan frame berlabel bila perlu (`scripts/ball_tracknet.py`).
+
+**Pukulan & rally dari lintasan bola** (`scripts/shot_detection.py`, dipakai analyzer bila `<job>/ball_track.json` ada):
+- *Rally* = run bola yang benar-benar terbang (bukan bola menggelinding/dipegang), digabung selama jedanya ≤ 3,5 dtk.
+- *Pukulan tim jauh* terlihat langsung: bola berbelok di jangkauan raket pemain jauh lalu menuju kamera.
+- *Pukulan tim dekat* hampir tidak pernah terlihat. Di setengah court dekat, bola besar, cepat, dan blur; TrackNet versi badminton tidak menangkapnya. Jadi pukulan ini disimpulkan dari bola yang muncul lagi sambil menjauh.
+- *Pukulan yang tidak terlihat sama sekali* diisi dengan aturan padel: tim selalu bergantian. Isian ini memakai jarak antar-pukulan ±1,6 dtk dan ditandai `detected: "inferred"`; jumlahnya ada di `quality.inferredShots`.
+- Hasil di dua rekaman uji (C2 M3 dan LAV): ±6–7 pukulan/rally, ±55% pukulan hasil isian, dan Lob turun dari 27–40% ke 3–4%. Rally di detik 28–80 C2 M3 cocok dengan cek manual (30–36, 48–54, 57–61, 71–78).
+- Teknik untuk pukulan isian hanya perkiraan (posisi & pose pemain). Untuk akurasi per pukulan perlu *fine-tune* TrackNet dengan frame padel berlabel, terutama bola di court dekat.
+
+Debug: `python poc-ai/scripts/shot_detection.py --job poc-ai/jobs/<id> --sheet out.jpg [--team A|B] [--teknik Lob]`.
+
+Model `yolov8n-pose.pt` diunduh otomatis ke `poc-ai/vendor/` saat proses pertama. Tambahkan `GEMINI_API_KEY` di `.env.local` untuk catatan coach dari Gemini (tanpa key: catatan template).
+
+Tiap script juga bisa dijalankan manual dengan `--job poc-ai/jobs/<id>`; tanpa `--job` semuanya tetap menjalankan PoC asli (video `BMZvTDYtdYs`).
 
 ## Cara Menjalankan Ulang Pipeline AI dari Awal (Opsional)
 1. Siapkan Python 3.12 virtual environment di `poc-ai/.venv` dan pasang dependensi:

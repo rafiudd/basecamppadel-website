@@ -3,6 +3,7 @@
 Dokumen ini merangkum hasil riset model AI, eksekusi lokal pada video pertandingan nyata Basecamp Padel, evaluasi akurasi/waktu proses/*resource*, daftar limitasi teknis, serta rekomendasi arsitektur implementasi untuk pengembangan fitur **Basecamp Video Analytics (`Basecamp AI`)**.
 
 - **Tanggal Riset & PoC**: 4 Desember 2026
+- **Pembaruan 8 Desember 2026**: pelacakan bola TrackNetV3 di GPU, deteksi pukulan & rally dari lintasan bola, dan Studio AI lokal di `/admin/ai` (potong live penuh per match). Lihat **bagian 7**; bagian 1–6 adalah hasil riset 4 Desember.
 - **Database Referensi**: MongoDB `PROD` (**100% Read-Only** — hanya membaca 41 item aktif koleksi `coaching_skills` / Master Teknik tanpa operasi tulis apa pun)
 - **Video Uji Utama**: [Basecamp Padel Battle At Padel Hubz C2](https://www.youtube.com/watch?v=BMZvTDYtdYs) (`@Basecamppadelid`), diisolasi tepat **1 match tunggal** (`menit 29:50 – 39:45`, durasi `595 detik` / `09:55`, `17.850 frame` @ `30 fps`, `854×480` H.264 + AAC)
 - **Kontrak UI Target**: Mockup UI Basecamp AI v3 (`DEV-843`) di [src/lib/basecampAi.ts](../src/lib/basecampAi.ts) (`/ai`, `/match/[id]`, tab *Rekaman & Analisis* di `/jadwal/[id]`, dan kartu *Statistik AI* di `/akun`)
@@ -47,7 +48,7 @@ Repositori ini adalah adaptasi *headless* dari `Joao-M-Silva/padel_analytics` ya
 ### 1.3 Pendekatan Tambahan yang Digunakan di PoC (Di Luar 2 Referensi Utama)
 1. **Two-Stage Far-Court Zoom `YOLOv8n-Pose` (COCO 17-Keypoint)**: Mengatasi keterbatasan pemain lapangan seberang yang hanya berukuran `38–78 px` di balik jaring net dengan menjalankan 2 pass ringan (ROI dekat `imgsz=448` + *crop zoom 2×* lapangan seberang `imgsz=512`). Hasilnya meningkatkan *4-player recall* dari **6,6% → 79,7%** dan mempercepat inferensi pose hingga **14,5×** dibanding default `1280px`.
 2. **Fixed 12-Point Court Homography**: Kalibrasi matriks proyeksi `H` lapangan `10m × 20m` terhadap garis putih lapangan biru Padel Hubz C2 menghasilkan *mean reprojection error* hanya **8,45 cm (`0,0845 m`)** dengan biaya `0 ms/frame`.
-3. **Hybrid Continuity-Gated Yellow Ball Tracker**: Mengombinasikan *background median subtraction*, *frame-to-frame motion*, filter warna HSV bola kuning-hijau, dan *2-frame continuity gate* (`≤ 130 px`) untuk menolak *false positive* di area penonton/logo sponsor.
+3. **Hybrid Continuity-Gated Yellow Ball Tracker**: Mengombinasikan *background median subtraction*, *frame-to-frame motion*, filter warna HSV bola kuning-hijau, dan *2-frame continuity gate* (`≤ 130 px`) untuk menolak *false positive* di area penonton/logo sponsor. *Sejak 8 Desember hanya cadangan bila checkpoint TrackNet tidak ada (bagian 7.2): pada rekaman HP pelacak ini "menemukan" bola di 92% frame.*
 4. **Google Gemini Interactions API (`google-genai` SDK, `gemini-3.5-flash-lite`)**: Menerima *frame* pertandingan multimodal + telemetri kuantitatif + daftar 41 Master Teknik DB `PROD` dengan *Structured Output JSON Schema* untuk menghasilkan ringkasan taktis, *playstyle tag*, dan *Draft Catatan Coach* dalam Bahasa Indonesia alami.
 
 ---
@@ -59,8 +60,8 @@ Dari `PROD.coaching_skills` (41 item aktif: 25 `teknik` + 16 `in_game`), berikut
 | Scope Riset | Output Analytics yang Dihasilkan PoC | Pemetaan Master Teknik (`PROD.coaching_skills`) | Kesiapan Saat Ini |
 |---|---|---|---|
 | **1. Player Detection & Tracking** | Posisi 4 pemain stabil (`A1 Kiri`, `A2 Kanan`, `B1 Kiri`, `B2 Kanan`), koordinat awal *Temukan dirimu* (`x, y %`), video overlay + 17-sendi pose | — | **Tinggi (MVP Ready)** — *recall* 79,7% pada 480p *back-glass* |
-| **2. Ball Detection & Tracking** | Trajektori bola 2D piksel & proyeksi court meter, *comet trail* pada video, segmentasi `19` rally aktif | — | **Menengah** — `62,5%` *visibility* di `TrackNet` (GPU), `38,8%` di *fast HSV+motion* (CPU) |
-| **3. Shot Detection & Classification** | `235` pukulan terdeteksi pada 1 match `09:55`, dikelompokkan ke `15` kelas Master Teknik & `statKey` interaktif UI | `Lob`, `Dejada (drop volley)`, `Forehand`, `Backhand`, `Servis`, `Return servis`, `Block`, `Volley FH`, `Volley BH`, `Backwall FH`, `Backwall BH`, `Passing shot`, `Smash x3 / x4`, `Chiquita`, `Bandeja` | **PoC Heuristik (Perlu Supervised BiLSTM/VLM untuk Produksi)** |
+| **2. Ball Detection & Tracking** | Trajektori bola 2D piksel & proyeksi court meter, *comet trail* pada video, segmentasi `19` rally aktif | — | **Menengah** — `62,5%` *visibility* di `TrackNet` (GPU), `38,8%` di *fast HSV+motion* (CPU). *8 Des: TrackNetV3 dipakai untuk semua frame; bola di setengah court jauh terlihat baik, di setengah court dekat hampir tidak tertangkap (bagian 7.2)* |
+| **3. Shot Detection & Classification** | `235` pukulan terdeteksi pada 1 match `09:55`, dikelompokkan ke `15` kelas Master Teknik & `statKey` interaktif UI | `Lob`, `Dejada (drop volley)`, `Forehand`, `Backhand`, `Servis`, `Return servis`, `Block`, `Volley FH`, `Volley BH`, `Backwall FH`, `Backwall BH`, `Passing shot`, `Smash x3 / x4`, `Chiquita`, `Bandeja` | **PoC Heuristik (Perlu Supervised BiLSTM/VLM untuk Produksi)**. *8 Des: rally & pukulan dihitung dari lintasan bola, ±6–7 pukulan/rally, ±55% pukulan disimpulkan dari aturan bergantian (bagian 7.3)* |
 | **4. Player Movement Analysis** | Jarak tempuh (`distanceM`), `% waktu di net` (`netPct`), `% deadzone`, `% area belakang`, *heatmap* 2D (`AiCourtArea.spots`), video *Peta 2D* sinkron | `Positioning`, `Transisi nyerang ↔ bertahan`, `Merebut & jaga net`, `Footwork / split-step`, `Stamina` | **Tinggi (MVP Ready)** — akurat di sisi dekat, perlu kamera tinggi untuk kurangi *depth jitter* sisi jauh |
 | **5. Match Statistics** | Perbandingan tim per jenis pukulan (klik angka → *seek* video ke detik momen), daftar rally panjang (`≥ 8` pukulan), estimasi poin rally & AI Rating (`0.0–10.0`) | Semua kategori `teknik` + `Pemilihan pukulan` | **Menengah** — statistik pukulan siap, **skor game resmi wajib sinkron dari OBS/admin** |
 | **6. AI-Generated Performance Analysis** | Ringkasan taktis match, *playstyle tag* (`Raja net agresif`, `Pengatur tempo lob`, dll.), *Draft Catatan Coach* per pemain + rekomendasi latihan mengacu Master Teknik | Seluruh 41 item `teknik` & `in_game` (`Positioning`, `Baca permainan lawan`, `Footwork / split-step`, dll.) | **Tinggi (Production Ready)** — latensi Gemini `5,17 detik/match` |
@@ -114,6 +115,7 @@ Seluruh artefak PoC telah dieksekusi nyata tanpa menyentuh database `PROD`:
   - **Cloudflare R2** (`HTTP/2 200`): video Tracking (`43,13 MB`, `.../classes/videos/a1000000-0000-4000-8000-000000000001.mp4`), video Peta 2D (`9,83 MB`, `.../classes/videos/a1000000-0000-4000-8000-000000000002.mp4`), dan 12 *thumbnail* klip
   - **MongoDB `DEV`** (DB `PROD` 100% *read-only*): `DEV.ai_sessions` (`poc-session-1`), `DEV.ai_matches` (`poc-M1`), `DEV.ai_player_stats` (`poc-featured`), dan 1 event selesai `DEV.events` (`poc-basecamp-battle-padel-hubz-c2`) melalui [poc-ai/scripts/publish_poc_to_r2_and_dev.mjs](../poc-ai/scripts/publish_poc_to_r2_and_dev.mjs)
   - Loader produksi di [src/lib/server/basecampAiStore.ts](../src/lib/server/basecampAiStore.ts) sudah terhubung ke `/ai`, `/match/[id]`, `/jadwal/[id]`, `/akun` (`NEXT_PUBLIC_BASECAMP_AI=1`), serta mode perbandingan `?source=poc` di `/ai-demo` (`NEXT_PUBLIC_ACCOUNT_DEMO=1`).
+- **Studio AI Lokal (`/admin/ai`, sejak 8 Des)**: memproses rekaman mana pun dari admin website di komputer sendiri (hanya saat `npm run dev`, tidak menulis ke DB/R2). Cara pakai & setup ada di [poc-ai/README.md](../poc-ai/README.md#studio-ai-lokal-di-admin-adminai).
 - **Cara Mencoba di Mockup UI v3 Lokal**:
   Jalankan `NEXT_PUBLIC_ACCOUNT_DEMO=1 npm run dev`, lalu buka:
   - `/ai-demo?source=poc` (Tab *Rekaman & Analisis* + *Temukan dirimu* dengan 4 posisi nyata)
@@ -130,7 +132,7 @@ Seluruh artefak PoC telah dieksekusi nyata tanpa menyentuh database `PROD`:
    - Di sisi lapangan jauh, 1 piksel pergeseran titik kaki setara `~0,35 m` kedalaman (`y`), sehingga estimasi jarak lari Tim B (`430–482 m`) masih cenderung sedikit lebih tinggi dibanding Tim A (`151–274 m`) walau sudah diberi *smoothing* & *deadband*.
    - Bar scoreboard OBS menutupi `17%` bagian bawah frame (`y ≥ 397`), sehingga *clean feed* kamera (sebelum overlay OBS) jauh lebih ideal untuk input AI.
 2. **Klasifikasi Pukulan Heuristik 2D vs Supervised Model**:
-   - Pada sampling pose 3 fps dengan jeda oklusi bola > 1,38 detik, sebagian pukulan *groundstroke* tinggi atau jeda oklusi ikut terklasifikasi ke `Lob` (`116` dari `235` pukulan).
+   - Pada sampling pose 3 fps dengan jeda oklusi bola > 1,38 detik, sebagian pukulan *groundstroke* tinggi atau jeda oklusi ikut terklasifikasi ke `Lob` (`116` dari `235` pukulan). *8 Des: dengan aturan Lob baru di atas lintasan bola 30 fps, Lob tinggal `5` dari `183` pukulan (bagian 7.3).*
    - Pembedaan pukulan halus Master Teknik seperti `Bandeja` vs `Víbora` vs `Rulo` vs `Gancho` atau `Contrapared` belum dapat diandalkan hanya dari aturan 2D monokular — memerlukan *temporal classifier* (`BiLSTM`/`ST-GCN` di atas sekuens pose 30 fps seperti `efdezfraga-dot/padel-shot-classifier`) atau verifikasi klip pendek VLM (`Gemini`).
 3. **Deteksi Skor & Batas Match Otomatis**:
    - Model CV tidak dapat membaca skor pertandingan secara andal jika papan skor OBS tidak aktif (`LIVE TANPA EVENT` 0-0 sepanjang stream) dan tidak selalu akurat membedakan *unforced error* kaca/net vs *winner* tanpa log skor.
@@ -168,5 +170,86 @@ Tambahkan 3 koleksi terpisah (tanpa mengubah skema lama):
 
 ### 6.4 Roadmap Implementasi Bertahap
 - **Fase 1 — MVP Produksi (3–4 minggu)**: Deploy GPU worker serverless (NVIDIA L4) menjalankan `YOLOv8m-Pose` + `TrackNet` + Fixed Homography per court + Gemini Draft Coach Notes, sambungkan 5 loader di `src/lib/basecampAi.ts` ke `ai_sessions`/`ai_matches`/`ai_player_claims`, aktifkan *push notification* selesai proses, dan integrasikan alur klaim + pembayaran QRIS.
-- **Fase 2 — Akurasi Master Teknik (4–6 minggu)**: Kumpulkan `1.500–2.500` klip pukulan berlabel dari video Basecamp Padel (diverifikasi coach Basecamp menggunakan 25 label `teknik` di `PROD.coaching_skills`), lalu latih model temporal **BiLSTM di atas sekuens pose 30 fps** (mengadopsi arsitektur `efdezfraga-dot/padel-shot-classifier`) + *VLM verification* Gemini untuk pukulan overhead halus (`Bandeja` vs `Víbora` vs `Smash x3/x4`).
+- **Fase 2 — Akurasi Master Teknik (4–6 minggu)**: *Fine-tune* TrackNet dengan frame padel berlabel posisi bola, terutama bola di setengah court dekat kamera (bagian 7.5), supaya pukulan tim dekat terlihat langsung, bukan disimpulkan. Kumpulkan `1.500–2.500` klip pukulan berlabel dari video Basecamp Padel (diverifikasi coach Basecamp menggunakan 25 label `teknik` di `PROD.coaching_skills`), lalu latih model temporal **BiLSTM di atas sekuens pose 30 fps** (mengadopsi arsitektur `efdezfraga-dot/padel-shot-classifier`) + *VLM verification* Gemini untuk pukulan overhead halus (`Bandeja` vs `Víbora` vs `Smash x3/x4`).
 - **Fase 3 — Live Analytics & Viral Growth**: Auto-generate *vertical highlight reel* 9:16 ("Bagikan ke IG Story" F5) dan *auto-sync* poin dengan papan skor OBS Basecamp Live.
+
+---
+
+## 7. Pembaruan 8 Desember 2026: Bola TrackNetV3 & Pukulan dari Lintasan Bola
+
+Diuji di dua rekaman: **C2 M3** (live `BMZvTDYtdYs`, potongan 29:27–38:45, 9:18, 854×480) dan **LAV** (rekaman HP, 9:32, 640×360). Mesin: laptop RTX 3050 4 GB. Semua hasil hanya di `poc-ai/jobs/` (lokal); tidak ada yang ditulis ke DB atau R2.
+
+### 7.1 Ringkasan
+- **Bola**: TrackNetV3 (checkpoint resmi) dijalankan di GPU untuk **semua frame**, ±100 fps. Hasil deteksinya jauh lebih bersih dari pelacak warna.
+- **Rally & pukulan**: tidak lagi dari "bola dekat pemain di sampel 3 fps", tetapi dari lintasan bola 30 fps ([poc-ai/scripts/shot_detection.py](../poc-ai/scripts/shot_detection.py)).
+- **Hasil**: jumlah rally dan pukulan per match sekarang wajar (±6–7 pukulan/rally), dan Lob turun dari 27–40% ke 3–4%.
+- **Batasan utama**: bola di setengah court dekat kamera hampir tidak pernah tertangkap. Akibatnya ±55% pukulan (kebanyakan tim dekat) disimpulkan dari aturan permainan, bukan terlihat langsung.
+
+### 7.2 Pelacakan bola: TrackNetV3 di GPU
+- **Sumber model**: checkpoint resmi [qaz812345/TrackNetV3](https://github.com/qaz812345/TrackNetV3) (lisensi MIT, termasuk checkpoint).
+  - Dimuat dengan `torch.load(..., weights_only=True)`, yaitu tensor saja, tanpa kode pickle.
+  - File di `poc-ai/vendor/tracknetv3/` (gitignored). Tiap mesin mengunduhnya sekali; caranya di README `poc-ai`.
+- **Cara kerja**: 8 frame berurutan + *median background*, resolusi 512×288. Jendela 8 frame tidak tumpang tindih (mode *non-overlap*). Bola = blob heatmap terbesar di atas 0,5.
+  - Deteksi tunggal tanpa tetangga dalam 2 frame dibuang (`clean_track`).
+  - Hasil per frame disimpan di `<job>/ball_track.json`.
+- **Kecepatan**: ±97–109 fps di RTX 3050 laptop, atau ±2,8 menit untuk match 9 menit. Sebagai pembanding, CPU di bagian 3.2: 0,45–2,9 fps.
+- **Kualitas**:
+  - Dari 40 deteksi acak, ±40 benar bola pada TrackNet, berbanding ±5 pada pelacak warna.
+  - Pada rekaman HP (LAV), pelacak warna "menemukan" bola di 92% frame (kulit, baju, pantulan lampu), sehingga hanya ada 3 rally, salah satunya "293 pukulan". TrackNet: 41%.
+- **Batasan — bola di setengah court dekat**:
+  - Hanya 2–7% deteksi berada di bawah garis net, dan tidak satu pun di 3/8 bawah frame.
+  - Di dekat kamera bola besar, cepat, dan blur, sedangkan checkpoint resminya dilatih untuk kok badminton.
+  - Bola yang diam atau menggelinding di lantai justru tertangkap.
+
+Percobaan yang **tidak** membantu (agar tidak diulang):
+
+| Percobaan | Hasil |
+|---|---|
+| Unduh varian 480p *bitrate* tinggi (format 231) | File praktis sama (±42 MB untuk 9 menit). Live C2 hanya tersedia sampai 480p |
+| TrackNet pada 2 potongan setengah atas frame yang diperbesar 2× | Deteksi justru turun (pada ambang 0,5: 121 dan 65 vs 481 untuk frame penuh, 62 detik) |
+| Ambang heatmap 0,3 (bukan 0,5) | Frame bola bergerak +25%, tetapi total deteksi +80% (kebanyakan objek diam). Belum dipakai |
+| Deteksi pukulan dari suara (*onset* audio) | 1.539 onset dalam 9 menit (sorakan, court sebelah), terlalu banyak noise |
+
+### 7.3 Rally & pukulan dari lintasan bola (`shot_detection.py`)
+- **Rally**: run bola yang benar-benar terbang, minimal ±15 px dengan kecepatan ≥ 1,5 px/frame. Bola menggelinding atau dipegang tidak dihitung. Run digabung selama jedanya ≤ 3,5 dtk.
+- **Pukulan tim jauh (terlihat)**: bola berbelok di jangkauan raket pemain jauh, lalu meninggalkannya menuju kamera.
+- **Pukulan tim dekat (disimpulkan)**: bola muncul lagi dari sisi dekat sambil menjauh. Pemukulnya pemain dekat yang segaris dengan arah bola itu.
+- **Pukulan yang tidak terlihat sama sekali**: bola wajib melewati net di setiap pukulan, jadi tim A dan B selalu bergantian.
+  - Dua pukulan tim yang sama berturut-turut mendapat satu pukulan tim lawan di antaranya.
+  - Jeda panjang diisi berpasangan dengan jarak ±1,6 dtk.
+  - Pemukulnya pemain tim itu yang paling dekat dengan posisi bola terdekat dalam waktu.
+  - Ditandai `detected: "inferred"`; jumlahnya di `result.json → quality.inferredShots`.
+- **Teknik**: aturan per pukulan memakai tinggi kontak (tim jauh), pose (pergelangan di atas hidung = *overhead*), posisi di court, waktu terbang, dan seberapa tinggi bola naik. Lob sekarang wajib:
+  - naik ke 15% teratas frame atau hilang ke atas, dan
+  - terbang ≥ 1,6 dtk.
+
+| Rekaman | Pelacak warna + aturan lama | TrackNet + aturan lama | **TrackNet + `shot_detection.py`** |
+|---|---|---|---|
+| C2 M3 | 220 pukulan · 19 rally | 195 · 22 · Lob 78 (40%) | **183 · 30 · Lob 5 · 6,1/rally** |
+| LAV | 389 · 3 rally (1 rally "293 pukulan") | 166 · 22 · Lob 45 (27%) | **168 · 24 · Lob 7 · 7,0/rally** |
+
+**Validasi (cek visual):**
+- **Rally**: di detik 28–80 C2 M3, rally yang ditemukan (30–36, 48–54, 57–61, 71–78) cocok dengan pengamatan manual. Aturan lama melewatkan 48–54 dan 57–61.
+- **Pukulan tim jauh**: dari 12 sampel acak, 4 dari 4 yang terlihat langsung benar.
+  - Dari 8 pukulan isian, 2 jelas waktunya meleset: saat itu justru pemain dekat yang memukul.
+  - Jadi **jumlah** pukulan per tim/pemain cukup wajar, sedangkan **waktu dan teknik pukulan isian hanya perkiraan**.
+- **Rally panjang di C2 M3** (192–235 dtk, 29 pukulan): pukulan terus-menerus tanpa poin, kemungkinan pemanasan (skor 0–0). Masih di bawah batas "rally tidak wajar" (> 40 pukulan / > 90 dtk) yang disembunyikan dari momen.
+
+### 7.4 Studio AI lokal & potong live penuh otomatis
+- **Lokasi**: `/admin/ai` (menu *Lab → Basecamp AI*, khusus admin, hanya saat `npm run dev`). Prototipe alur *Rekaman AI* admin di [basecamp-ai-deployment-flow.md](basecamp-ai-deployment-flow.md).
+- **Alur**: tempel link live, ambil video, kalibrasi sekali, scan jumlah pemain tiap 2 dtk, review potongan match, lalu proses per match.
+- **Hasil di live C2** (`BMZvTDYtdYs`, 1:43:36): 7 potongan. Match yang dulu dipotong manual 29:50–39:45 terdeteksi 29:27–38:45.
+- **Kecepatan**: scan ±5 menit untuk live 1,5 jam. Proses AI ±5 menit per match 9 menit (bola ±2,8 menit, pemain + render ±2–2,5 menit).
+
+### 7.5 Implikasi & rekomendasi
+1. **Yang sudah layak ditampilkan**: jumlah rally, pukulan per tim/pemain, rally terpanjang, dan sebaran teknik kasar. Ini angka agregat per match.
+2. **Yang masih perkiraan**: waktu dan teknik pukulan isian. Saran: momen video dan "pukulan terbaik" sebaiknya hanya memakai pukulan yang terlihat langsung (`detected` ≠ `"inferred"`). Ini belum diubah di analyzer.
+3. ***Fine-tune* TrackNet untuk bola padel** (dampak terbesar untuk akurasi per pukulan):
+   - Label posisi bola di beberapa ribu frame rekaman Basecamp, termasuk bola blur di setengah court dekat.
+   - Latih dengan kode training TrackNetV3 (MIT).
+   - Validasi *leave-one-match-out* (pelajaran 1.2).
+4. **Kamera** (melengkapi 6.1):
+   - Kamera lebih tinggi dan *clean feed* 1080p membuat bola di court dekat lebih kecil dan lebih jelas.
+   - Frame rate atau *shutter* lebih cepat kemungkinan mengurangi blur; belum diuji.
+   - Live YouTube C2 saat ini hanya 480p.
+

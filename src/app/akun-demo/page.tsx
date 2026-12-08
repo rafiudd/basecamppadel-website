@@ -5,10 +5,11 @@ import { DemoBanner } from "@/components/account/DemoBanner";
 import { ProfileView, parseTab } from "@/components/account/profile/ProfileView";
 import { demoSignOut } from "./actions";
 import { ACCOUNT_DEMO } from "@/lib/config";
+import { AI_LOCAL_STUDIO } from "@/lib/aiLocal";
 import { COACHING_SKILLS } from "@/lib/coachingSkills";
 import { LEVEL_DEFINITIONS } from "@/lib/coaching";
 import { demoCandidates, demoHistory, demoNextSession, demoAiStats, demoProfile, demoRecord, demoReports } from "@/lib/demoAccount";
-import { getPocAiPayload } from "@/lib/pocAiData";
+import { resolveDemoAi } from "@/lib/server/aiLocalJobs";
 import { createClient } from "@/lib/supabase/server";
 import { getPinMissions } from "@/lib/server/pinJourney";
 
@@ -18,14 +19,14 @@ export const metadata: Metadata = { title: "Demo profil — Basecamp Padel", rob
 export default async function AkunDemoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; coach?: string; year?: string; klaim?: string; kosong?: string; source?: string }>;
+  searchParams: Promise<{ tab?: string; coach?: string; year?: string; klaim?: string; kosong?: string; source?: string; job?: string }>;
 }) {
-  if (!ACCOUNT_DEMO) notFound();
   const params = await searchParams;
+  // A result made in the admin AI studio (/admin/ai) opens in dev even without the demo flag
+  if (!ACCOUNT_DEMO && !(AI_LOCAL_STUDIO && params.source === "job")) notFound();
   const pending = !!params.klaim; // after "Ini saya" in the demo: waiting for the admin, no data yet
   const empty = pending || !!params.kosong;
-  const poc = await getPocAiPayload();
-  const usePoc = params.source === "poc" && poc !== null;
+  const ai = await resolveDemoAi(params.source, params.job);
   const missionsByLevel = await getPinMissions(await createClient());
 
   return (
@@ -48,7 +49,7 @@ export default async function AkunDemoPage({
       losses={empty ? 0 : demoRecord.losses}
       rank={empty ? null : demoRecord.rank}
       showAi
-      aiStats={empty ? null : usePoc ? poc.playerStats : demoAiStats}
+      aiStats={empty ? null : ai.contract ? ai.contract.playerStats : demoAiStats}
       basePath="/akun-demo"
       banner={
         <DemoBanner current="/akun-demo">

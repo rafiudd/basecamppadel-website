@@ -58,3 +58,6 @@ certificates
 /poc-ai/outputs/full_match_tracks.json
 /poc-ai/outputs/keyframes_scan
 /public/poc-ai
+# Local AI studio jobs (/admin/ai): clips, tracking videos, results
+/poc-ai/jobs
+__pycache__/

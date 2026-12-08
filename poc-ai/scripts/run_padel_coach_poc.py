@@ -9,9 +9,16 @@ Basecamp Video Analytics PoC — Core CV Execution & Full Single-Match Tracking 
   - `poc-ai/outputs/full_match_tracks.json`
   - `public/poc-ai/match_tracking.mp4` (H.264 + AAC web video with tracking + pose + ball comet + 2D PIP)
   - `public/poc-ai/match_2d.mp4` (H.264 + AAC web video with synchronized Peta 2D Tactical Radar)
+
+Job mode (`--job poc-ai/jobs/<id>`): same tracker on the job's own clip, with every pixel threshold
+taken from `<job>/calibration.json` (see `job_common.derive_geometry`) instead of the C2 constants
+below, GPU when available, and outputs written into the job folder. The benchmark pass is skipped.
 """
+import argparse
 import json
+import os
 import subprocess
+import sys
 import time
 from collections import deque
 from pathlib import Path
@@ -38,8 +45,41 @@ COCO_SKELETON = [
     (5, 11), (6, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16),
 ]
 
+# Pixel geometry of the original PoC camera (Padel Hubz C2, 854x480). Job mode overwrites all of
+# these from the calibration through `apply_geometry`, so they follow whichever camera is analysed.
 FAR_X0, FAR_Y0, FAR_X1, FAR_Y1 = 215, 138, 648, 280
 NEAR_Y0 = 115
+NEAR_MIN_FEET_Y = 260.0    # near players' feet must be below this (just above the net line)
+NEAR_MIN_H = 55.0          # min bbox height of a near player
+FAR_MIN_H, FAR_MAX_H = 34.0, 112.0  # bbox height range of a far player
+FAR_MAX_Y2 = 272.0         # far player's feet can't be lower than this (net line)
+FAR_FEET_FLOOR_Y = 221.5   # far feet are clamped to the far baseline
+POLY_MARGIN_PX = 24.0      # how far outside the court polygon a near player may stand
+BALL_MASK_TOP_Y = 75       # ignore yellow blobs above this (ceiling, banners)
+BALL_SCALE = 1.0           # px distances / areas of the ball tracker scale with the court size
+BALL_Y_FLOOR = 222.0       # ball pixel y used for court projection is clamped to the far baseline
+DEVICE = "cpu"
+HUD_SUBTITLE = "Padel Hubz · Court 2"
+HUD_CALIB_ERR = "0.08m"
+RADAR_SLOT_LABELS = ["A1 (#5 Abu)", "A2 (Hitam)", "B1 (Kiri)", "B2 (Kanan)"]
+
+
+def apply_geometry(geom: dict, device: str) -> None:
+    """Job mode: replace the C2 pixel constants with ones derived from this job's calibration."""
+    global FAR_X0, FAR_Y0, FAR_X1, FAR_Y1, NEAR_Y0, NEAR_MIN_FEET_Y, NEAR_MIN_H, FAR_MIN_H, FAR_MAX_H
+    global FAR_MAX_Y2, FAR_FEET_FLOOR_Y, POLY_MARGIN_PX, BALL_MASK_TOP_Y, BALL_SCALE, BALL_Y_FLOOR, DEVICE
+    FAR_X0, FAR_Y0, FAR_X1, FAR_Y1 = geom["far_crop"]
+    NEAR_Y0 = int(geom["near_y0"])
+    NEAR_MIN_FEET_Y = float(geom["near_min_feet_y"])
+    NEAR_MIN_H = float(geom["near_min_h"])
+    FAR_MIN_H, FAR_MAX_H = float(geom["far_min_h"]), float(geom["far_max_h"])
+    FAR_MAX_Y2 = float(geom["far_max_y2"])
+    FAR_FEET_FLOOR_Y = float(geom["far_feet_floor_y"])
+    POLY_MARGIN_PX = float(geom["poly_margin_px"])
+    BALL_MASK_TOP_Y = int(geom["ball_mask_top_y"])
+    BALL_SCALE = float(geom["scale_k"])
+    BALL_Y_FLOOR = float(geom["ball_y_floor"])
+    DEVICE = device
 
 
 def px_to_court(H: np.ndarray, u: float, v: float) -> tuple[float, float]:
@@ -65,7 +105,7 @@ def detect_two_stage_pose(
     dets = []
 
     # Stage A: Near-court players (feet_y >= 260)
-    r_near = m_pose.predict(frame[NEAR_Y0:obs_top_y, :], imgsz=448, conf=0.24, device="cpu", verbose=False)[0]
+    r_near = m_pose.predict(frame[NEAR_Y0:obs_top_y, :], imgsz=448, conf=0.24, device=DEVICE, verbose=False)[0]
     if r_near.boxes is not None and len(r_near.boxes) > 0:
         boxes = r_near.boxes.xyxy.cpu().numpy()
         confs = r_near.boxes.conf.cpu().numpy()
@@ -73,9 +113,9 @@ def detect_two_stage_pose(
         for i in range(len(boxes)):
             x1, y1, x2, y2 = float(boxes[i][0]), float(boxes[i][1] + NEAR_Y0), float(boxes[i][2]), float(boxes[i][3] + NEAR_Y0)
             fx, fy = 0.5 * (x1 + x2), min(y2, float(obs_top_y - 1))
-            if fy < 260.0 or (y2 - y1) < 55.0:
+            if fy < NEAR_MIN_FEET_Y or (y2 - y1) < NEAR_MIN_H:
                 continue
-            if cv2.pointPolygonTest(poly, (fx, fy), True) < -24.0:
+            if cv2.pointPolygonTest(poly, (fx, fy), True) < -POLY_MARGIN_PX:
                 continue
             xm, ym = px_to_court(H_img_to_court, fx, fy)
             if not (-0.8 <= xm <= 10.8 and 9.0 <= ym <= 20.8):
@@ -93,7 +133,7 @@ def detect_two_stage_pose(
             })
 
     # Stage B: Far-court Zoom Crop (feet_y < 274)
-    r_far = m_pose.predict(frame[FAR_Y0:FAR_Y1, FAR_X0:FAR_X1], imgsz=512, conf=0.14, device="cpu", verbose=False)[0]
+    r_far = m_pose.predict(frame[FAR_Y0:FAR_Y1, FAR_X0:FAR_X1], imgsz=512, conf=0.14, device=DEVICE, verbose=False)[0]
     if r_far.boxes is not None and len(r_far.boxes) > 0:
         boxes = r_far.boxes.xyxy.cpu().numpy()
         confs = r_far.boxes.conf.cpu().numpy()
@@ -105,9 +145,9 @@ def detect_two_stage_pose(
             y2 = float(boxes[i][3] + FAR_Y0)
             bh = y2 - y1
             # Exclude giant foreground player heads/torsos entering the far crop (far players are 38..105px tall)
-            if bh < 34.0 or bh > 112.0 or y2 > 272.0:
+            if bh < FAR_MIN_H or bh > FAR_MAX_H or y2 > FAR_MAX_Y2:
                 continue
-            fx, fy = 0.5 * (x1 + x2), max(y2, 221.5)
+            fx, fy = 0.5 * (x1 + x2), max(y2, FAR_FEET_FLOOR_Y)
             xm, ym = px_to_court(H_img_to_court, fx, fy)
             if not (-0.6 <= xm <= 10.6 and -1.2 <= ym <= 9.8):
                 continue
@@ -165,23 +205,23 @@ def detect_yellow_moving_ball(
     mask_yellow = cv2.inRange(hsv, np.array([18, 42, 115]), np.array([52, 255, 255]))
     _, mask_mot = cv2.threshold(motion, 15, 255, cv2.THRESH_BINARY)
     mask = cv2.bitwise_and(mask_yellow, mask_mot)
-    mask[:75, :] = 0
+    mask[:BALL_MASK_TOP_Y, :] = 0
 
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     best = None
     best_score = -1.0
     for cnt in contours:
         area = cv2.contourArea(cnt)
-        if area < 3.0 or area > 190.0:
+        if area < 3.0 * BALL_SCALE**2 or area > 190.0 * BALL_SCALE**2:
             continue
         x, y, bw, bh = cv2.boundingRect(cnt)
         if max(bw, bh) / max(min(bw, bh), 1) > 3.8:
             continue
         cx, cy = x + bw * 0.5, y + bh * 0.5
         patch_val = float(diff_gray[int(cy), int(cx)])
-        score = patch_val + min(area, 40.0) * 1.5
+        score = patch_val + min(area / BALL_SCALE**2, 40.0) * 1.5
         if last_ball is not None:
-            dist = float(np.hypot(cx - last_ball[0], cy - last_ball[1]))
+            dist = float(np.hypot(cx - last_ball[0], cy - last_ball[1])) / BALL_SCALE
             if dist > 230.0:
                 score *= 0.35
             else:
@@ -317,12 +357,12 @@ def render_2d_court_canvas(
 
     mm, ss = divmod(int(sec), 60)
     cv2.putText(canvas, "BASECAMP AI · PETA 2D REAL-TIME TRACKING", (cx0, 44), cv2.FONT_HERSHEY_DUPLEX, 0.68, (59, 212, 255), 1, cv2.LINE_AA)
-    cv2.putText(canvas, f"Padel Hubz · Court 2   |   Match Clock {mm:02d}:{ss:02d}", (cx0, 72), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (210, 205, 225), 1, cv2.LINE_AA)
+    cv2.putText(canvas, f"{HUD_SUBTITLE}   |   Match Clock {mm:02d}:{ss:02d}", (cx0, 72), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (210, 205, 225), 1, cv2.LINE_AA)
     cv2.putText(canvas, "TIM A (Near)", (cx0 + 10, cy0 + 22), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (59, 212, 255), 2, cv2.LINE_AA)
     cv2.putText(canvas, "TIM B (Far)", (cx0 + cw - 115, cy0 + 22), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (80, 110, 255), 2, cv2.LINE_AA)
 
     slot_colors = [(59, 212, 255), (90, 235, 160), (60, 90, 255), (140, 130, 255)]
-    slot_labels = ["A1 (#5 Abu)", "A2 (Hitam)", "B1 (Kiri)", "B2 (Kanan)"]
+    slot_labels = RADAR_SLOT_LABELS
 
     for s in range(4):
         pts = [m_to_radar(px, py) for (px, py) in trails_m[s]]
@@ -356,7 +396,7 @@ def render_2d_court_canvas(
 
     cv2.putText(
         canvas,
-        "Homography 10m x 20m (Err: 0.08m) · Two-Stage Zoom YOLOv8n-Pose + Ball Tracker",
+        f"Homography 10m x 20m (Err: {HUD_CALIB_ERR}) · Two-Stage Zoom YOLOv8n-Pose + Ball Tracker",
         (cx0, height - 28),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.44,
@@ -367,42 +407,106 @@ def render_2d_court_canvas(
     return canvas
 
 
-def main():
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    PUBLIC_DIR.mkdir(parents=True, exist_ok=True)
-    calib = json.loads(CALIB_PATH.read_text())
+def main(job_dir: str | None = None):
+    # Default = original PoC paths; job mode = everything inside poc-ai/jobs/<id>/.
+    out_dir, full_video, calib_path = OUT_DIR, FULL_VIDEO, CALIB_PATH
+    out_track_mp4, out_2d_mp4 = PUBLIC_DIR / "match_tracking.mp4", PUBLIC_DIR / "match_2d.mp4"
+    tracks_path = OUT_DIR / "full_match_tracks.json"
+    pose_model = POSE_MODEL_PATH
+    if job_dir:
+        global HUD_SUBTITLE, HUD_CALIB_ERR, RADAR_SLOT_LABELS
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from job_common import ensure_pose_model, load_job, pick_device
+
+        job, P = load_job(job_dir)
+        if not P.calibration.exists():
+            raise FileNotFoundError("Kalibrasi belum disimpan. Selesaikan langkah kalibrasi dulu.")
+        out_dir, full_video, calib_path = P.root, P.clip, P.calibration
+        out_track_mp4, out_2d_mp4, tracks_path = P.tracking_mp4, P.radar_mp4, P.tracks
+        P.media.mkdir(parents=True, exist_ok=True)
+        pose_model = ensure_pose_model()
+        calib_job = json.loads(calib_path.read_text(encoding="utf-8"))
+        device = pick_device()
+        apply_geometry(calib_job["geometry"], device)
+        HUD_SUBTITLE = " · ".join(x for x in (job.get("venue"), job.get("court")) if x) or "Basecamp Padel"
+        HUD_CALIB_ERR = f"{calib_job['mean_reprojection_error_m']:.2f}m"
+        names = (job.get("players") or [])[:4]
+        RADAR_SLOT_LABELS = [
+            (names[i] if i < len(names) and names[i] else d)[:16]
+            for i, d in enumerate(["A1 (Kiri)", "A2 (Kanan)", "B1 (Kiri)", "B2 (Kanan)"])
+        ]
+        print(f"Device: {device} | crop jauh={calib_job['geometry']['far_crop']} | near_y0={NEAR_Y0}", flush=True)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_track_mp4.parent.mkdir(parents=True, exist_ok=True)
+    calib = json.loads(calib_path.read_text(encoding="utf-8"))
     H_img_to_court = np.array(calib["H_img_to_court"], dtype=np.float64)
     poly = np.array(calib["visible_polygon"], dtype=np.int32)
     obs_top_y = int(calib["obs_bar_top_y"])
 
-    m_pose = YOLO(str(POSE_MODEL_PATH))
+    m_pose = YOLO(str(pose_model))
 
-    # Measure Two-Stage Zoom YOLOv8n-Pose on 32 active rally frames from single_match_bench_45s.mp4
-    cap_b = cv2.VideoCapture(str(BENCH_VIDEO))
-    b_frames = [cap_b.read()[1] for _ in range(32)]
-    cap_b.release()
-    detect_two_stage_pose(m_pose, b_frames[0], poly, H_img_to_court, obs_top_y)
-    t0 = time.perf_counter()
-    two_stage_counts = [
-        len(detect_two_stage_pose(m_pose, bf, poly, H_img_to_court, obs_top_y))
-        for bf in b_frames
-    ]
-    ms_two_stage = (time.perf_counter() - t0) / len(b_frames) * 1000.0
-    recall_two_stage = round(float(np.mean([min(c, 4) / 4.0 for c in two_stage_counts]) * 100.0), 1)
-    print(f"Two-Stage Zoom YOLOv8n-Pose verified: {ms_two_stage:.1f} ms/frame | 4-player recall={recall_two_stage}%")
+    if job_dir is None:
+        # Measure Two-Stage Zoom YOLOv8n-Pose on 32 active rally frames from single_match_bench_45s.mp4
+        cap_b = cv2.VideoCapture(str(BENCH_VIDEO))
+        b_frames = [cap_b.read()[1] for _ in range(32)]
+        cap_b.release()
+        detect_two_stage_pose(m_pose, b_frames[0], poly, H_img_to_court, obs_top_y)
+        t0 = time.perf_counter()
+        two_stage_counts = [
+            len(detect_two_stage_pose(m_pose, bf, poly, H_img_to_court, obs_top_y))
+            for bf in b_frames
+        ]
+        ms_two_stage = (time.perf_counter() - t0) / len(b_frames) * 1000.0
+        recall_two_stage = round(float(np.mean([min(c, 4) / 4.0 for c in two_stage_counts]) * 100.0), 1)
+        print(f"Two-Stage Zoom YOLOv8n-Pose verified: {ms_two_stage:.1f} ms/frame | 4-player recall={recall_two_stage}%")
+    else:
+        ms_two_stage, recall_two_stage = None, None
 
-    print("=== Running Full Single-Match Tracking & Rendering (595s = 09:55) ===")
-    bg_bgr = compute_background_median(FULL_VIDEO, n_samples=45)
+    print("=== Running Full Single-Match Tracking & Rendering ===", flush=True)
+    bg_bgr = compute_background_median(full_video, n_samples=45)
 
-    cap = cv2.VideoCapture(str(FULL_VIDEO))
+    # Ball: TrackNetV3 pre-pass over every frame (job mode), the colour-blob tracker otherwise.
+    # The colour tracker locks onto skin/clothes/turf glare and onto balls held between points
+    # (92% of frames "with ball" on a phone recording); TrackNet sees the ball flying over 8 frames.
+    # POC_BALL=color forces the old tracker.
+    ball_by_frame: dict[int, tuple[float, float, float]] | None = None
+    loop_progress = (0.0, 100.0)
+    if job_dir:
+        import ball_tracknet
+
+        if os.environ.get("POC_BALL", "").strip().lower() == "color":
+            print("Bola: pelacak warna (POC_BALL=color)", flush=True)
+        elif not ball_tracknet.tracknet_available():
+            print(f"PERINGATAN: {ball_tracknet.TRACKNET_PATH} tidak ada, bola memakai pelacak warna lama (kurang akurat).", flush=True)
+        else:
+            print("Bola: TrackNetV3 (pra-proses semua frame) ...", flush=True)
+            ball_res = ball_tracknet.track_ball(full_video, device=device, progress_range=(0.0, 45.0))
+            ball_by_frame = ball_tracknet.clean_track(ball_res["frames"], max_jump_px=0.12 * ball_res["width"])
+            n_all = len(ball_res["frames"])
+            print(
+                f"Bola TrackNet: {len(ball_by_frame)}/{n_all} frame ({len(ball_by_frame) / max(1, n_all):.0%}) "
+                f"dalam {ball_res['elapsedSec']} dtk",
+                flush=True,
+            )
+            kept = [row for row in ball_res["frames"] if row[0] in ball_by_frame]
+            P.ball_track.write_text(json.dumps({**ball_res, "frames": kept}), encoding="utf-8")
+            loop_progress = (45.0, 100.0)
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+    cap = cv2.VideoCapture(str(full_video))
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
 
-    out_fps = 15.0
-    raw_track_avi = OUT_DIR / "temp_tracking.mp4"
-    raw_2d_avi = OUT_DIR / "temp_2d.mp4"
+    # Render/ball loop at ~15 fps and pose at ~3 fps whatever the source fps (30 fps -> every 2nd / 10th frame).
+    render_step = max(1, int(round(fps / 15.0)))
+    pose_stride = render_step * max(1, int(round(fps / 3.0 / render_step)))
+    out_fps = fps / render_step
+    raw_track_avi = out_dir / "temp_tracking.mp4"
+    raw_2d_avi = out_dir / "temp_2d.mp4"
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
     vw_track = cv2.VideoWriter(str(raw_track_avi), fourcc, out_fps, (w, h))
     vw_2d = cv2.VideoWriter(str(raw_2d_avi), fourcc, out_fps, (w, h))
@@ -426,27 +530,32 @@ def main():
 
     t_start = time.perf_counter()
     frame_idx = 0
-    pose_stride = 10  # 3.0 fps pose updates (1,785 steps across 595s) + 15.0 fps ball & video rendering!
 
     while True:
         ok, frame = cap.read()
         if not ok:
             break
 
-        if frame_idx % 2 == 0:  # 15 fps loop
+        if frame_idx % render_step == 0:  # ~15 fps loop
             sec = round(frame_idx / fps, 3)
 
-            # Ball detection @ 15 fps (~2ms)
-            raw_ball = detect_yellow_moving_ball(frame, bg_bgr, prev_frame, obs_top_y, last_ball_px)
-            prev_frame = frame
             ball_m = None
+            ball = None
+            if ball_by_frame is not None:
+                # TrackNet track (already continuity-filtered); this loop skips frames, so also take
+                # the skipped neighbour
+                ball = next((ball_by_frame[f] for f in range(frame_idx, frame_idx + render_step) if f in ball_by_frame), None)
+                raw_ball = None
+            else:
+                # Ball detection @ 15 fps (~2ms)
+                raw_ball = detect_yellow_moving_ball(frame, bg_bgr, prev_frame, obs_top_y, last_ball_px)
+                prev_frame = frame
             # Continuity gate: accept a candidate only if it continues the live track (<=130px) or
             # confirms last frame's pending candidate (<=90px). Isolated yellow blobs are rejected.
-            ball = None
             if raw_ball is not None:
                 rx_, ry_ = raw_ball[0], raw_ball[1]
-                near_last = last_ball_px is not None and np.hypot(rx_ - last_ball_px[0], ry_ - last_ball_px[1]) <= 130.0
-                near_pend = pending_ball is not None and np.hypot(rx_ - pending_ball[0], ry_ - pending_ball[1]) <= 90.0
+                near_last = last_ball_px is not None and np.hypot(rx_ - last_ball_px[0], ry_ - last_ball_px[1]) <= 130.0 * BALL_SCALE
+                near_pend = pending_ball is not None and np.hypot(rx_ - pending_ball[0], ry_ - pending_ball[1]) <= 90.0 * BALL_SCALE
                 if near_last or near_pend:
                     ball = raw_ball
                     if not near_last:  # confirmed a new track -> do not connect it to the old one
@@ -457,7 +566,7 @@ def main():
                 else:
                     pending_ball = (rx_, ry_)
                     pending_miss = 0
-            else:
+            elif ball_by_frame is None:
                 pending_miss += 1
                 if pending_miss > 2:
                     pending_ball = None
@@ -466,7 +575,7 @@ def main():
                 last_ball_px = (bx, by)
                 ball_miss_streak = 0
                 ball_trail_px.append((int(bx), int(by)))
-                bm_x, bm_y = px_to_court(H_img_to_court, bx, max(by, 222.0))
+                bm_x, bm_y = px_to_court(H_img_to_court, bx, max(by, BALL_Y_FLOOR))
                 ball_m = (round(bm_x, 2), round(bm_y, 2))
                 ball_trail_m.append(ball_m)
                 latest_ball_for_record = [bx, by, bconf]
@@ -577,14 +686,15 @@ def main():
             rad_frame = render_2d_court_canvas(w, h, current_slots, trails_m, ball_m, ball_trail_m, cum_dist_m, sec)
             vw_2d.write(rad_frame)
 
-            if frame_idx == 10800:  # 06:00 active rally screenshot
+            if job_dir is None and frame_idx == 10800:  # 06:00 active rally screenshot
                 cv2.imwrite(str(OUT_DIR / "sample_ai_padel_coach_frame.jpg"), vis)
                 cv2.imwrite(str(OUT_DIR / "sample_2d_radar_frame.jpg"), rad_frame)
 
         frame_idx += 1
-        if frame_idx % 2000 == 0 or frame_idx == total_frames:
+        if frame_idx % 300 == 0 or frame_idx == total_frames:
             elapsed = time.perf_counter() - t_start
-            pct = frame_idx / max(total_frames, 1) * 100
+            lo, hi = loop_progress
+            pct = lo + (hi - lo) * frame_idx / max(total_frames, 1)
             print(f"Progress: {frame_idx}/{total_frames} ({pct:.1f}%) | elapsed={elapsed:.1f}s | dist={[round(d,1) for d in cum_dist_m]}", flush=True)
 
     cap.release()
@@ -595,8 +705,6 @@ def main():
 
     print("=== Muxing H.264 + Original Audio for Web Playback ===", flush=True)
     ffmpeg_bin = imageio_ffmpeg.get_ffmpeg_exe()
-    out_track_mp4 = PUBLIC_DIR / "match_tracking.mp4"
-    out_2d_mp4 = PUBLIC_DIR / "match_2d.mp4"
 
     for src_tmp, dst_mp4 in [(raw_track_avi, out_track_mp4), (raw_2d_avi, out_2d_mp4)]:
         subprocess.run(
@@ -604,7 +712,7 @@ def main():
                 ffmpeg_bin,
                 "-y",
                 "-i", str(src_tmp),
-                "-i", str(FULL_VIDEO),
+                "-i", str(full_video),
                 "-map", "0:v:0",
                 "-map", "1:a:0?",
                 "-c:v", "libx264",
@@ -629,14 +737,18 @@ def main():
         "rendered_fps": out_fps,
         "full_match_processing_sec": round(proc_sec, 2),
         "peak_rss_mb": rss_mb,
-        "two_stage_pose_ms_per_frame": round(ms_two_stage, 1),
+        "two_stage_pose_ms_per_frame": round(ms_two_stage, 1) if ms_two_stage is not None else None,
         "two_stage_4player_recall_pct": recall_two_stage,
         "cumulative_distance_m": [round(d, 1) for d in cum_dist_m],
+        "ball_detector": "tracknetv3" if ball_by_frame is not None else "color",
         "tracking_video_mb": round(out_track_mp4.stat().st_size / (1024 * 1024), 2),
         "radar_2d_video_mb": round(out_2d_mp4.stat().st_size / (1024 * 1024), 2),
         "records": records,
     }
-    (OUT_DIR / "full_match_tracks.json").write_text(json.dumps(summary) + "\n")
+    tracks_path.write_text(json.dumps(summary) + "\n")
+    if job_dir:
+        print("DONE! Tracking summary:", {k: v for k, v in summary.items() if k != "records"}, flush=True)
+        return
 
     bench_file = OUT_DIR / "model_benchmarks.json"
     bench = json.loads(bench_file.read_text()) if bench_file.exists() else {}
@@ -652,4 +764,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--job", help="Job folder (poc-ai/jobs/<id>); omit to rerun the original PoC match")
+    args = parser.parse_args()
+    main(args.job)

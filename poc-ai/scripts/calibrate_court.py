@@ -9,8 +9,14 @@ Outputs:
 - `poc-ai/configs/court_calibration.json`: full `H_img_to_court`, `H_court_to_img`, visible court polygon,
   and reprojection error in meters.
 - `poc-ai/outputs/calibration_verified.jpg`: visual overlay of projected meter grid & court lines.
+
+Job mode (`--job poc-ai/jobs/<id>`): reads the points clicked in the website calibration editor
+from job.json, derives the visible court polygon and all crop/threshold geometry automatically, and
+writes `<job>/calibration.json` + `<job>/calibration_preview.jpg`.
 """
+import argparse
 import json
+import sys
 from pathlib import Path
 import cv2
 import numpy as np
@@ -137,5 +143,91 @@ def main():
     print("Saved -> poc-ai/configs/court_keypoints.json & calibration_verified.jpg")
 
 
+def run_job(job_dir: str) -> None:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from job_common import auto_visible_polygon, derive_geometry, load_job, orient_homography, project, write_json
+
+    job, P = load_job(job_dir)
+    img = cv2.imread(str(P.ref_frame))
+    if img is None:
+        raise FileNotFoundError("Frame referensi belum ada. Jalankan langkah 'Ambil video' dulu.")
+    h, w = img.shape[:2]
+
+    calib_in = job.get("calibration") or {}
+    points = calib_in.get("points") or []
+    if len(points) < 4:
+        raise ValueError("Butuh minimal 4 titik lapangan untuk kalibrasi (disarankan 6 atau lebih).")
+    obs_top_y = int(calib_in.get("obsBarTopY") or h)
+    obs_top_y = int(np.clip(obs_top_y, int(h * 0.4), h))
+
+    img_pts = np.array([p["px"] for p in points], dtype=np.float64)
+    court_pts = np.array([p["m"] for p in points], dtype=np.float64)
+    H_img_to_court, _ = cv2.findHomography(img_pts, court_pts, method=0)
+    if H_img_to_court is None:
+        raise ValueError("Homografi gagal dihitung. Cek lagi titiknya (jangan semua di satu garis).")
+    H_court_to_img = orient_homography(np.linalg.inv(H_img_to_court), court_pts)
+
+    def px_to_court(u: float, v_px: float) -> tuple[float, float]:
+        c = H_img_to_court @ np.array([u, v_px, 1.0])
+        c = c / c[2]
+        return float(c[0]), float(c[1])
+
+    errors_m = []
+    for p in points:
+        xm, ym = px_to_court(*p["px"])
+        errors_m.append(float(np.hypot(xm - p["m"][0], ym - p["m"][1])))
+
+    geometry = derive_geometry(H_court_to_img, w, h, obs_top_y)
+    polygon = auto_visible_polygon(H_court_to_img, w, obs_top_y)
+
+    calib = {
+        "resolution": [w, h],
+        "obs_bar_top_y": obs_top_y,
+        "mean_reprojection_error_m": round(float(np.mean(errors_m)), 4),
+        "max_reprojection_error_m": round(float(np.max(errors_m)), 4),
+        "point_count": len(points),
+        "H_img_to_court": H_img_to_court.tolist(),
+        "H_court_to_img": H_court_to_img.tolist(),
+        "visible_polygon": polygon,
+        "geometry": geometry,
+    }
+    write_json(P.calibration, calib)
+
+    # Preview: court lines, analysed area, far-court zoom crop, near ROI and score-bar cut-off.
+    vis = img.copy()
+
+    def line_m(a, b, color, thick=2):
+        pa, pb = project(H_court_to_img, *a), project(H_court_to_img, *b)
+        if pa and pb:
+            cv2.line(vis, (int(pa[0]), int(pa[1])), (int(pb[0]), int(pb[1])), color, thick, cv2.LINE_AA)
+
+    for ym in (0.0, 3.05, 10.0, 16.95, 20.0):
+        line_m((0.0, ym), (10.0, ym), (0, 255, 0), 3 if ym == 10.0 else 2)
+    line_m((0.0, 0.0), (0.0, 20.0), (255, 140, 0))
+    line_m((10.0, 0.0), (10.0, 20.0), (255, 140, 0))
+    line_m((5.0, 3.05), (5.0, 16.95), (255, 140, 0))
+    cv2.polylines(vis, [np.array(polygon, dtype=np.int32)], True, (0, 255, 255), 1, cv2.LINE_AA)
+    fx0, fy0, fx1, fy1 = geometry["far_crop"]
+    cv2.rectangle(vis, (fx0, fy0), (fx1, fy1), (255, 0, 255), 2)
+    cv2.putText(vis, "zoom lapangan jauh", (fx0 + 4, max(fy0 - 6, 12)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 0, 255), 1, cv2.LINE_AA)
+    cv2.line(vis, (0, geometry["near_y0"]), (w, geometry["near_y0"]), (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.line(vis, (0, obs_top_y - 1), (w, obs_top_y - 1), (60, 60, 255), 2)
+    for p in points:
+        cv2.circle(vis, (int(p["px"][0]), int(p["px"][1])), 5, (60, 60, 255), -1, cv2.LINE_AA)
+    cv2.imwrite(str(P.calibration_preview), vis, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+
+    print(
+        f"Kalibrasi OK: {len(points)} titik, error rata-rata {calib['mean_reprojection_error_m']} m "
+        f"(maks {calib['max_reprojection_error_m']} m). Crop jauh={geometry['far_crop']}",
+        flush=True,
+    )
+
+
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--job", help="Job folder (poc-ai/jobs/<id>); omit to rerun the original PoC calibration")
+    args = parser.parse_args()
+    if args.job:
+        run_job(args.job)
+    else:
+        main()

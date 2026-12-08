@@ -7,9 +7,14 @@ Downloads and isolates strictly ONE single match from YouTube stream `BMZvTDYtdY
   for unthrottled 30fps `OmarhAhmed/ai-padel-coach` accuracy & CPU timing evaluation,
   while keeping the full 9m55s single match for end-to-end match analytics & UI playback.
 - Generates a coordinate-grid reference frame for exact 12-point court homography calibration.
+
+Job mode (`--job poc-ai/jobs/<id>`): cuts the match window given in job.json from a YouTube URL or a
+local video file into `<job>/raw/match.mp4` and saves a reference frame for the calibration editor.
 """
+import argparse
 import json
 import subprocess
+import sys
 from pathlib import Path
 import cv2
 import imageio_ffmpeg
@@ -46,15 +51,16 @@ def main():
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     ffmpeg_bin = imageio_ffmpeg.get_ffmpeg_exe()
-    ytdlp_bin = "poc-ai/.venv/bin/yt-dlp"
+    # yt-dlp as a module of the running Python (works in the venv on Windows and Linux).
+    ytdlp_cmd = [sys.executable, "-m", "yt_dlp"]
 
     # Fetch direct stream URLs for video (fmt 135 = 854x480@30fps H.264) and audio (fmt 140 = m4a)
     v_url = subprocess.run(
-        [ytdlp_bin, "-g", "-f", "135/bestvideo[ext=mp4]", YT_URL],
+        [*ytdlp_cmd, "-g", "-f", "135/bestvideo[ext=mp4]", YT_URL],
         capture_output=True, text=True, check=True,
     ).stdout.strip().splitlines()[0]
     a_url = subprocess.run(
-        [ytdlp_bin, "-g", "-f", "140/bestaudio[ext=m4a]", YT_URL],
+        [*ytdlp_cmd, "-g", "-f", "140/bestaudio[ext=m4a]", YT_URL],
         capture_output=True, text=True, check=True,
     ).stdout.strip().splitlines()[0]
 
@@ -135,5 +141,206 @@ def main():
     print(json.dumps(info, indent=2))
 
 
+def save_ref_frame(video: Path, out_jpg: Path, at_sec: float, size: tuple[int, int]) -> float:
+    """Writes one frame (resized to the analysis size) for the calibration editor; returns its time."""
+    cap = cv2.VideoCapture(str(video))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    cap.set(cv2.CAP_PROP_POS_FRAMES, int(fps * at_sec))
+    ok, frame = cap.read()
+    cap.release()
+    if not ok:
+        raise RuntimeError("Frame referensi tidak bisa dibaca dari video.")
+    if (frame.shape[1], frame.shape[0]) != size:
+        frame = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
+    cv2.imwrite(str(out_jpg), frame, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+    return at_sec
+
+
+def run_live_job(job: dict, P) -> None:
+    """Full live: download the whole VOD (YouTube) or use a local file in place, then save the
+    calibration frame. Matches are found later by scan_live_matches.py and cut per match."""
+    from job_common import analysis_size, job_video_path, probe_video, write_json
+
+    max_h = int(job.get("maxHeight") or 480)
+    source = job["source"]
+    if source["type"] == "youtube":
+        import yt_dlp
+
+        with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True}) as ydl:
+            meta = ydl.extract_info(source["url"], download=False)
+        if meta.get("is_live"):
+            raise RuntimeError("Live masih berlangsung. Tunggu sampai streaming selesai dan jadi video (VOD).")
+        print(f"Video: {meta.get('title')} · durasi {meta.get('duration_string')}", flush=True)
+
+        state = {"files": 0, "last": -1.0}
+
+        def hook(d: dict) -> None:
+            # Video first (0-92%), then audio (92-100%)
+            if d["status"] == "finished":
+                state["files"] += 1
+                return
+            if d["status"] != "downloading":
+                return
+            total = d.get("total_bytes") or d.get("total_bytes_estimate")
+            if not total:
+                return
+            frac = d.get("downloaded_bytes", 0) / total
+            pct = frac * 92.0 if state["files"] == 0 else 92.0 + frac * 8.0
+            if pct - state["last"] >= 1.0:
+                state["last"] = pct
+                print(f"Progress: {int(pct)}/100 ({pct:.1f}%) | unduh {d.get('_speed_str', '').strip()}", flush=True)
+
+        out_tmpl = str(P.raw / "live_download.%(ext)s")
+        opts = {
+            "format": (
+                f"bv*[height<={max_h}][vcodec^=avc1]+ba[ext=m4a]/"
+                f"bv*[height<={max_h}][vcodec^=vp9]+ba/bv*[height<={max_h}]+ba/b[height<={max_h}]"
+            ),
+            "outtmpl": out_tmpl,
+            "merge_output_format": "mp4",
+            "ffmpeg_location": imageio_ffmpeg.get_ffmpeg_exe(),
+            "progress_hooks": [hook],
+            "quiet": True,
+            "noprogress": True,
+            "overwrites": True,
+            "continuedl": True,
+        }
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            ydl.download([source["url"]])
+        downloaded = sorted(P.raw.glob("live_download.*"), key=lambda f: f.stat().st_size, reverse=True)
+        downloaded = [f for f in downloaded if f.suffix.lower() in (".mp4", ".mkv", ".webm")]
+        if not downloaded:
+            raise RuntimeError("yt-dlp selesai tapi file video tidak ditemukan.")
+        P.clip.unlink(missing_ok=True)
+        downloaded[0].replace(P.clip)
+        for leftover in P.raw.glob("live_download.*"):
+            leftover.unlink(missing_ok=True)
+    elif source["type"] == "file":
+        if not Path(source["path"]).exists():
+            raise FileNotFoundError(f"File video tidak ditemukan: {source['path']}")
+        print(f"Memakai file lokal {source['path']} (tidak disalin)", flush=True)
+    else:
+        raise ValueError(f"Sumber video tidak dikenal: {source['type']}")
+
+    video = job_video_path(job, P)
+    info = probe_video(video)
+    w, h = analysis_size(info["width"], info["height"], max_h)
+    ref_sec = save_ref_frame(video, P.ref_frame, min(600.0, max(1.0, info["duration_sec"] * 0.25)), (w, h))
+    clip_info = {
+        "fps": round(info["fps"], 3),
+        "width": w,
+        "height": h,
+        "source_width": info["width"],
+        "source_height": info["height"],
+        "total_frames": info["total_frames"],
+        "duration_sec": round(info["duration_sec"], 2),
+        "size_mb": round(video.stat().st_size / (1024 * 1024), 2),
+        "ref_frame_sec": ref_sec,
+    }
+    write_json(P.clip_info, clip_info)
+    print("Progress: 100/100 (100.0%)", flush=True)
+    print(json.dumps(clip_info, indent=2), flush=True)
+
+
+def run_job(job_dir: str) -> None:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from job_common import analysis_size, load_job, probe_video, write_json
+
+    job, P = load_job(job_dir)
+    P.raw.mkdir(parents=True, exist_ok=True)
+    if job.get("mode") == "live":
+        run_live_job(job, P)
+        return
+    ffmpeg_bin = imageio_ffmpeg.get_ffmpeg_exe()
+
+    start = float(job["startSec"])
+    end = float(job["endSec"])
+    if end <= start:
+        raise ValueError("Menit selesai harus setelah menit mulai.")
+    duration = end - start
+    max_h = int(job.get("maxHeight") or 480)
+    source = job["source"]
+
+    inputs: list[str] = []
+    if source["type"] == "youtube":
+        # yt-dlp as a module of the venv's own Python, so it works on Windows and Linux alike.
+        def stream_url(fmt: str) -> str:
+            out = subprocess.run(
+                [sys.executable, "-m", "yt_dlp", "-g", "-f", fmt, source["url"]],
+                capture_output=True, text=True,
+            )
+            if out.returncode != 0:
+                raise RuntimeError(f"yt-dlp gagal: {out.stderr.strip()[-600:]}")
+            return out.stdout.strip().splitlines()[0]
+
+        v_url = stream_url(f"bestvideo[height<={max_h}][ext=mp4]/bestvideo[height<={max_h}]/best[height<={max_h}]")
+        try:
+            a_url = stream_url("bestaudio[ext=m4a]/bestaudio")
+        except RuntimeError:
+            a_url = None
+        print(f"Stream video ditemukan, memotong {start:.0f}s..{end:.0f}s ({duration:.0f}s)", flush=True)
+        inputs += ["-ss", str(start), "-t", str(duration), "-i", v_url]
+        if a_url:
+            inputs += ["-ss", str(start), "-t", str(duration), "-i", a_url]
+        maps = ["-map", "0:v:0"] + (["-map", "1:a:0?"] if a_url else [])
+    elif source["type"] == "file":
+        src_path = Path(source["path"])
+        if not src_path.exists():
+            raise FileNotFoundError(f"File video tidak ditemukan: {src_path}")
+        print(f"Memotong file lokal {src_path} {start:.0f}s..{end:.0f}s ({duration:.0f}s)", flush=True)
+        inputs += ["-ss", str(start), "-t", str(duration), "-i", str(src_path)]
+        maps = ["-map", "0:v:0", "-map", "0:a:0?"]
+        # Exact size (not `-2`), identical to the live scan's frame size, so calibration points
+        # copied from a full-live job stay valid on this cut.
+        src_info = probe_video(src_path)
+        size_w, size_h = analysis_size(src_info["width"], src_info["height"], max_h)
+    else:
+        raise ValueError(f"Sumber video tidak dikenal: {source['type']}")
+
+    # Downscale to the analysis height (the thresholds and CPU budget were sized for 480p).
+    scale = f"scale={size_w}:{size_h}" if source["type"] == "file" else f"scale=-2:'min({max_h},ih)'"
+    subprocess.run(
+        [
+            ffmpeg_bin, "-y", *inputs, *maps,
+            "-vf", scale,
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
+            str(P.clip),
+        ],
+        check=True,
+    )
+
+    cap = cv2.VideoCapture(str(P.clip))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    ref_sec = min(30.0, max(1.0, (total_frames / fps) / 3.0))
+    cap.set(cv2.CAP_PROP_POS_FRAMES, int(fps * ref_sec))
+    ok, frame = cap.read()
+    cap.release()
+    if not ok:
+        raise RuntimeError("Clip terpotong, tapi frame referensi tidak bisa dibaca.")
+    cv2.imwrite(str(P.ref_frame), frame, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+
+    info = {
+        "fps": round(fps, 3),
+        "width": w,
+        "height": h,
+        "total_frames": total_frames,
+        "duration_sec": round(total_frames / fps, 2),
+        "size_mb": round(P.clip.stat().st_size / (1024 * 1024), 2),
+        "ref_frame_sec": ref_sec,
+    }
+    write_json(P.clip_info, info)
+    print(json.dumps(info, indent=2), flush=True)
+
+
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--job", help="Job folder (poc-ai/jobs/<id>); omit to rerun the original PoC clip")
+    args = parser.parse_args()
+    if args.job:
+        run_job(args.job)
+    else:
+        main()

@@ -14,6 +14,7 @@ Status: `belum` · `proses` · `selesai`
 |---|---|
 | `NEXT_PUBLIC_BASECAMP_AI=1` | Menyalakan `/ai`, `/match/[id]`, tab "Rekaman & Analisis" di detail event, dan kartu "Statistik AI" di `/akun`. Menu "Basecamp AI" di navbar, BottomNav, dan footer otomatis pindah dari `/` ke `/ai` (`BASECAMP_AI_HREF` di `src/lib/config.ts`). |
 | `NEXT_PUBLIC_ACCOUNT_DEMO=1` | Menyalakan halaman preview dengan data contoh: `/ai-demo`, `/ai-demo/match`, `/ai-demo/hub`, `/akun-demo`. **Matikan di production.** |
+| *(tanpa flag)* `npm run dev` | Studio AI lokal `/admin/ai` (menu *Lab → Basecamp AI*, khusus admin): memproses rekaman di komputer sendiri. Hasilnya dibuka di `/ai-demo/match?source=job&job=<id>`. Tidak menulis ke DB/R2; di build production halamannya hanya menampilkan info dan API-nya 404. Setup di [poc-ai/README.md](../poc-ai/README.md#studio-ai-lokal-di-admin-adminai). |
 
 Selama flag mati, semua halaman AI 404 dan tidak ada perubahan yang terlihat oleh pengguna.
 

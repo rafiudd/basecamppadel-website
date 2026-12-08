@@ -26,7 +26,7 @@ flowchart TB
     end
 
     subgraph GPU["3. Serverless GPU Worker (Modal / RunPod / Cloud Run L4)"]
-        API_JOB -- "Async Trigger" --> W["GPU Container (NVIDIA L4)\n1. Download / Split Match\n2. YOLOv8m-Pose + TrackNetV3\n3. Homography + Master Teknik\n4. FFmpeg Tracking & Peta 2D\n5. Gemini Draft Catatan Coach"]
+        API_JOB -- "Async Trigger" --> W["GPU Container (NVIDIA L4)\n1. Download / Split Match\n2. YOLOv8m-Pose + TrackNetV3\n3. Homography + Rally & Pukulan\ndari lintasan bola + Master Teknik\n4. FFmpeg Tracking & Peta 2D\n5. Gemini Draft Catatan Coach"]
         W -- "Upload Video & Thumbs" --> R2["Cloudflare R2\n(Range-Enabled Streaming)"]
         W -- "Callback Selesai" --> WH_AI["POST /api/ai/webhook/complete"]
         WH_AI --> DB
@@ -49,6 +49,10 @@ flowchart TB
    - **Segmentasi Match**:
      - Jika sesi memakai **Basecamp Live** (`/admin/live`), sistem otomatis menyarankan daftar match (`M1`, `M2`, dst.) beserta *start/end timestamp* dan skor resmi dari `comp_score_log` / `matches`.
      - Jika *freeform* tanpa live score, admin cukup mengisi rentang waktu (`start` – `end`) tiap match secara manual.
+     - Alternatif tanpa live score: scan otomatis jumlah pemain di lapangan tiap 2 detik menghasilkan **usulan potongan per match**, lalu admin cukup mengoreksinya di timeline.
+       - Prototipe alur ini sudah berjalan lokal di `/admin/ai` (Studio AI lokal, hanya `npm run dev`).
+       - Di live C2, match yang dulu dipotong manual 29:50–39:45 terdeteksi 29:27–38:45.
+       - Lihat [poc-ai/README.md](../poc-ai/README.md#studio-ai-lokal-di-admin-adminai) dan bagian 7.4 laporan riset.
    - Admin menetapkan harga per pemain (mis. `Rp 25.000`) & harga buka 1 sesi grup (mis. `Rp 75.000`), lalu klik **"Mulai Analisis AI"**.
 3. **Pemrosesan Asinkron**:
    - Status sesi di `/ai` langsung tampil sebagai **"Sedang diproses"** (`ready: false`).
@@ -115,7 +119,14 @@ Tambahkan *environment variables* berikut di Vercel (pisah antara **Preview/Stag
   - 1 sesi berisi 4 match bisa dieksekusi **paralel di 4 container sekaligus**, sehingga seluruh 1 sesi selesai dalam **~4–10 menit** (bukan antre berjam-jam).
 - **Spesifikasi Container (`Dockerfile`)**:
   - Base image: `pytorch/pytorch:2.6.0-cuda12.4-runtime` + `ffmpeg` + `yt-dlp`.
-  - Pre-bake model *weights* di dalam image (`yolov8m-pose.pt`, `TrackNet_best.pt`, `InpaintNet_best.pt`) agar *cold start* < 15 detik tanpa download ulang dari Hugging Face tiap job.
+  - Pre-bake model *weights* di dalam image agar *cold start* < 15 detik tanpa download ulang tiap job:
+    - `yolov8m-pose.pt`;
+    - `TrackNet_best.pt` dari checkpoint resmi [qaz812345/TrackNetV3](https://github.com/qaz812345/TrackNetV3) (MIT), dimuat dengan `torch.load(..., weights_only=True)`.
+  - Kode pipeline: [poc-ai/scripts/ball_tracknet.py](../poc-ai/scripts/ball_tracknet.py) (bola), [run_padel_coach_poc.py](../poc-ai/scripts/run_padel_coach_poc.py) (pemain + render), [shot_detection.py](../poc-ai/scripts/shot_detection.py) (rally & pukulan), [shot_and_match_analyzer.py](../poc-ai/scripts/shot_and_match_analyzer.py) (statistik + Gemini).
+  - Ukuran nyata di GPU kecil (RTX 3050 laptop 4 GB, tanpa TensorRT): match 9 menit selesai **±5 menit**.
+    - TrackNet *non-overlap* ±100 fps (±2,8 menit).
+    - Pemain + render ±2–2,5 menit.
+    - L4 seharusnya lebih cepat.
   - Timeout per job: `1800s` (30 menit), *concurrency*: `1` match per GPU container, *max workers*: `4–6`.
 - **Kontrak Webhook Worker → Next.js**:
   - Next.js mengirim `POST ${AI_WORKER_URL}/analyze` dengan `{ jobId, sessionId, matchId, sourceUrl, startSec, endSec, courtHomography, masterTeknikList, callbackUrl }`.
@@ -166,3 +177,6 @@ Estimasi untuk **1 match berdurasi 30 menit** (1080p/720p @ 30 fps) dengan harga
 - [ ] Tambahkan tab **Rekaman AI** di `/admin/events/[id]` dan antrean **Review Draft AI** di `/admin/coaching`.
 - [ ] Pastikan `NEXT_PUBLIC_ACCOUNT_DEMO=0` di Vercel Production, lalu aktifkan `NEXT_PUBLIC_BASECAMP_AI=1` dan tambahkan `/ai` ke `src/app/sitemap.ts`.
 - [ ] Uji keamanan: pastikan pengunjung tanpa klaim/bayar tidak menerima `videoUrl` penuh atau objek `me` pada `/match/[id]`.
+- [ ] Putuskan cara menampilkan statistik per pukulan. Saat ini ±55% pukulan (kebanyakan tim dekat kamera) disimpulkan, bukan terlihat (`detected: "inferred"`). Pilihannya:
+  - *fine-tune* TrackNet dengan frame padel berlabel dulu, atau
+  - tampilkan angka per pukulan sebagai perkiraan, dan pakai hanya pukulan yang terlihat untuk momen video.

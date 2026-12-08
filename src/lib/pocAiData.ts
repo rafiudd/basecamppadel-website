@@ -45,28 +45,34 @@ export const pocAiEvent: EventItem = {
   defaultTab: "info",
 };
 
-function rewriteDemoHrefs(contract: Omit<PocAiUiContract, "source">): Omit<PocAiUiContract, "source"> {
+/** Points every link in an AI contract back at the /ai-demo pages, keeping `query` (e.g. `?source=poc`). */
+export function rewriteDemoHrefs(
+  contract: Omit<PocAiUiContract, "source">,
+  query = "?source=poc",
+): Omit<PocAiUiContract, "source"> {
+  const event = `/ai-demo${query}`;
+  const match = `/ai-demo/match${query}`;
   return {
     session: {
       ...contract.session,
-      matches: contract.session.matches.map((m) => ({ ...m, href: "/ai-demo/match?source=poc" })),
+      matches: contract.session.matches.map((m) => ({ ...m, href: match })),
     },
     match: {
       ...contract.match,
-      event: { ...contract.match.event, href: "/ai-demo?source=poc" },
+      event: { ...contract.match.event, href: event },
     },
     playerStats: {
       ...contract.playerStats,
-      form: contract.playerStats.form.map((f) => ({ ...f, href: "/ai-demo/match?source=poc" })),
-      clips: contract.playerStats.clips.map((c) => ({ ...c, href: "/ai-demo/match?source=poc" })),
-      clipsHref: "/ai-demo/match?source=poc",
+      form: contract.playerStats.form.map((f) => ({ ...f, href: match })),
+      clips: contract.playerStats.clips.map((c) => ({ ...c, href: match })),
+      clipsHref: match,
     },
     hub: {
       ...contract.hub,
-      sessions: contract.hub.sessions.map((s) => ({ ...s, href: "/ai-demo?source=poc" })),
-      clips: contract.hub.clips.map((c) => ({ ...c, href: "/ai-demo/match?source=poc" })),
+      sessions: contract.hub.sessions.map((s) => ({ ...s, href: event })),
+      clips: contract.hub.clips.map((c) => ({ ...c, href: match })),
     },
-    myMatches: contract.myMatches.map((m) => ({ ...m, href: "/ai-demo/match?source=poc" })),
+    myMatches: contract.myMatches.map((m) => ({ ...m, href: match })),
   };
 }
 
