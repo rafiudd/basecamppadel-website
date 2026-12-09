@@ -181,7 +181,11 @@ export type LocalJob = {
   source: { type: "youtube"; url: string } | { type: "file"; path: string };
   startSec: number;
   endSec: number;
+  /** Height every step ANALYSES at, at most: calibration, scan, tracking, tracking video (1080 = the
+   * source's own resolution up to 1080p; jobs made before 9 Dec have 480). */
   maxHeight: number;
+  /** YouTube is downloaded at the best resolution up to this height (1080). */
+  downloadMaxHeight?: number;
   /** A1, A2 (team near the camera), B1, B2 (far team); "" = unnamed. */
   players: string[];
   /** Real score, e.g. "6-4" or "6-4, 3-6". Empty = estimated from rallies (not reliable). */
@@ -198,6 +202,12 @@ export type JobStatus = {
   state: JobState;
   phase: string | null;
   progress: number;
+  /** Current speed as the script reports it, e.g. "unduh 5.2MiB/s", "bola TrackNet 100 fps". */
+  speed?: string | null;
+  /** Estimated seconds left for the whole step (pace of the last ~2 minutes); null = not known yet. */
+  etaSec?: number | null;
+  /** `matches` step: seconds left for the match being processed. */
+  phaseEtaSec?: number | null;
   pid: number | null;
   startedAt: string | null;
   updatedAt: string | null;
@@ -228,7 +238,43 @@ export type ChildJobSummary = {
   hasResult: boolean;
 };
 
-export type ClipInfo = { fps: number; width: number; height: number; duration_sec: number; size_mb: number };
+/**
+ * Resolution picked in step 1: YouTube is downloaded at the best the video has up to this height, and
+ * every step analyses at that same resolution (`maxHeight`), so the tracking video is as sharp as
+ * the source. 1080p takes about 2x as long to process as 480p.
+ */
+export const DOWNLOAD_HEIGHTS = [
+  { value: 1080, label: "Maks 1080p (rekomendasi)", liveSize: "±2 GB" },
+  { value: 720, label: "Maks 720p", liveSize: "±1 GB" },
+  { value: 480, label: "Maks 480p (paling hemat)", liveSize: "±0,5 GB" },
+] as const;
+export const DEFAULT_DOWNLOAD_HEIGHT = 1080;
+
+/** `width`/`height` = analysis size; `source_*` = the downloaded/local video before downscaling. */
+export type ClipInfo = {
+  fps: number;
+  width: number;
+  height: number;
+  source_width?: number;
+  source_height?: number;
+  duration_sec: number;
+  size_mb: number;
+  /** Second of the video that raw/frame.jpg (the calibration frame) was taken from. */
+  ref_frame_sec?: number;
+};
+
+/** One finished (or failed) run of a step, from `<job>/runs.json` written by job_runner.py. */
+export type StepRun = {
+  step: JobStep;
+  state: "done" | "error";
+  startedAt: string;
+  finishedAt: string;
+  durationSec: number;
+  /** Length of the job's video at the time (null before it was cut). */
+  videoSec: number | null;
+  /** Time per phase; for `matches` one entry per match (with its video length and whether it finished). */
+  phases: { label: string; sec: number; videoSec?: number | null; ok?: boolean }[];
+};
 
 export type CalibrationResult = {
   meanErrorM: number;
@@ -251,6 +297,8 @@ export type JobDetail = {
   children: ChildJobSummary[];
   /** Bumps whenever a step finishes, for cache-busting image URLs. */
   version: string;
+  /** How long past runs took, newest first. */
+  runs: StepRun[];
   logTail: string;
 };
 
@@ -285,6 +333,23 @@ export function parseTimecode(text: string): number | null {
   const parts = t.split(":");
   if (parts.length < 2 || parts.length > 3 || parts.some((p) => !/^\d+$/.test(p.trim()))) return null;
   return parts.reduce((acc, p) => acc * 60 + Number(p.trim()), 0);
+}
+
+/** Rough duration for progress text: 45 -> "45 dtk", 250 -> "4 mnt", 4000 -> "1 j 7 mnt". */
+export function formatDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  if (s < 60) return `${s} dtk`;
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} mnt` : `${Math.floor(m / 60)} j ${m % 60} mnt`;
+}
+
+/** Exact time a run took: "<1 dtk", "45 dtk", "5 mnt 12 dtk", "1 j 7 mnt". */
+export function formatElapsed(sec: number): string {
+  if (sec < 1) return "<1 dtk";
+  const s = Math.round(sec);
+  if (s < 60) return `${s} dtk`;
+  if (s < 3600) return `${Math.floor(s / 60)} mnt${s % 60 ? ` ${s % 60} dtk` : ""}`;
+  return `${Math.floor(s / 3600)} j ${Math.floor((s % 3600) / 60)} mnt`;
 }
 
 export function formatTimecode(sec: number): string {

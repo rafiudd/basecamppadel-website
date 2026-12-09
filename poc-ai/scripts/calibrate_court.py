@@ -195,25 +195,29 @@ def run_job(job_dir: str) -> None:
 
     # Preview: court lines, analysed area, far-court zoom crop, near ROI and score-bar cut-off.
     vis = img.copy()
+    ds = w / 854.0  # line widths / text sized for 480p, scaled to the frame
+
+    def t(v: float) -> int:
+        return max(1, int(round(v * ds)))
 
     def line_m(a, b, color, thick=2):
         pa, pb = project(H_court_to_img, *a), project(H_court_to_img, *b)
         if pa and pb:
-            cv2.line(vis, (int(pa[0]), int(pa[1])), (int(pb[0]), int(pb[1])), color, thick, cv2.LINE_AA)
+            cv2.line(vis, (int(pa[0]), int(pa[1])), (int(pb[0]), int(pb[1])), color, t(thick), cv2.LINE_AA)
 
     for ym in (0.0, 3.05, 10.0, 16.95, 20.0):
         line_m((0.0, ym), (10.0, ym), (0, 255, 0), 3 if ym == 10.0 else 2)
     line_m((0.0, 0.0), (0.0, 20.0), (255, 140, 0))
     line_m((10.0, 0.0), (10.0, 20.0), (255, 140, 0))
     line_m((5.0, 3.05), (5.0, 16.95), (255, 140, 0))
-    cv2.polylines(vis, [np.array(polygon, dtype=np.int32)], True, (0, 255, 255), 1, cv2.LINE_AA)
+    cv2.polylines(vis, [np.array(polygon, dtype=np.int32)], True, (0, 255, 255), t(1), cv2.LINE_AA)
     fx0, fy0, fx1, fy1 = geometry["far_crop"]
-    cv2.rectangle(vis, (fx0, fy0), (fx1, fy1), (255, 0, 255), 2)
-    cv2.putText(vis, "zoom lapangan jauh", (fx0 + 4, max(fy0 - 6, 12)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 0, 255), 1, cv2.LINE_AA)
-    cv2.line(vis, (0, geometry["near_y0"]), (w, geometry["near_y0"]), (255, 255, 255), 1, cv2.LINE_AA)
-    cv2.line(vis, (0, obs_top_y - 1), (w, obs_top_y - 1), (60, 60, 255), 2)
+    cv2.rectangle(vis, (fx0, fy0), (fx1, fy1), (255, 0, 255), t(2))
+    cv2.putText(vis, "zoom lapangan jauh", (fx0 + t(4), max(fy0 - t(6), t(12))), cv2.FONT_HERSHEY_SIMPLEX, 0.45 * ds, (255, 0, 255), t(1), cv2.LINE_AA)
+    cv2.line(vis, (0, geometry["near_y0"]), (w, geometry["near_y0"]), (255, 255, 255), t(1), cv2.LINE_AA)
+    cv2.line(vis, (0, obs_top_y - 1), (w, obs_top_y - 1), (60, 60, 255), t(2))
     for p in points:
-        cv2.circle(vis, (int(p["px"][0]), int(p["px"][1])), 5, (60, 60, 255), -1, cv2.LINE_AA)
+        cv2.circle(vis, (int(p["px"][0]), int(p["px"][1])), t(5), (60, 60, 255), -1, cv2.LINE_AA)
     cv2.imwrite(str(P.calibration_preview), vis, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
 
     print(

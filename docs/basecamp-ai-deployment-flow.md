@@ -123,9 +123,10 @@ Tambahkan *environment variables* berikut di Vercel (pisah antara **Preview/Stag
     - `yolov8m-pose.pt`;
     - `TrackNet_best.pt` dari checkpoint resmi [qaz812345/TrackNetV3](https://github.com/qaz812345/TrackNetV3) (MIT), dimuat dengan `torch.load(..., weights_only=True)`.
   - Kode pipeline: [poc-ai/scripts/ball_tracknet.py](../poc-ai/scripts/ball_tracknet.py) (bola), [run_padel_coach_poc.py](../poc-ai/scripts/run_padel_coach_poc.py) (pemain + render), [shot_detection.py](../poc-ai/scripts/shot_detection.py) (rally & pukulan), [shot_and_match_analyzer.py](../poc-ai/scripts/shot_and_match_analyzer.py) (statistik + Gemini).
-  - Ukuran nyata di GPU kecil (RTX 3050 laptop 4 GB, tanpa TensorRT): match 9 menit selesai **±5 menit**.
-    - TrackNet *non-overlap* ±100 fps (±2,8 menit).
-    - Pemain + render ±2–2,5 menit.
+  - Ukuran nyata di GPU kecil (RTX 3050 laptop 4 GB, tanpa TensorRT): match 9 menit selesai **±5 menit di 480p**, **±10–11 menit di 1080p** (analisis + video Tracking di resolusi & fps asli).
+    - TrackNet *non-overlap* ±100 fps di 480p (±2,8 menit), ±57 fps di 1080p (±4,7 menit; decode 1080p jadi batasnya).
+    - Pemain + peta 2D ±2 menit; render video Tracking 1080p30 ±3,2 menit dengan libx264.
+    - Pakai NVENC di worker (`h264_nvenc`, driver ≥ 610) agar render/potong 1080p tidak membebani CPU; decode bisa dipindah ke NVDEC bila TrackNet jadi lambat.
     - L4 seharusnya lebih cepat.
   - Timeout per job: `1800s` (30 menit), *concurrency*: `1` match per GPU container, *max workers*: `4–6`.
 - **Kontrak Webhook Worker → Next.js**:

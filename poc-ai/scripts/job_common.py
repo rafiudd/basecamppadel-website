@@ -7,6 +7,7 @@ A job lives in `poc-ai/jobs/<id>/` (gitignored):
   job.json                 input written by the website (source, match window, names, calibration points)
   status.json              progress written by `job_runner.py` (read by the website)
   log.txt                  stdout/stderr of every step
+  runs.json                how long each finished step (and its phases) took, newest last
   raw/match.mp4            the cut match clip
   raw/frame.jpg            reference frame shown in the calibration editor
   raw/clip_info.json       fps / size / duration of the clip
@@ -27,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -51,6 +53,7 @@ class JobPaths:
         self.clip_info = self.raw / "clip_info.json"
         self.calibration = self.root / "calibration.json"
         self.calibration_preview = self.root / "calibration_preview.jpg"
+        self.runs = self.root / "runs.json"
         self.tracks = self.root / "tracks.json"
         self.ball_track = self.root / "ball_track.json"
         self.media = self.root / "media"
@@ -63,7 +66,78 @@ class JobPaths:
         self.scan_thumbs = self.root / "scan" / "thumbs"
 
 
-def analysis_size(width: int, height: int, max_h: int = 480) -> tuple[int, int]:
+# YouTube sources are fetched at the best resolution up to `downloadMaxHeight` (1080), and every step
+# analyses at the source's own resolution up to `maxHeight` (also 1080 since 9 Dec; older jobs keep
+# 480). The pixel thresholds follow the calibrated court (`derive_geometry`) or the frame width
+# (`shot_detection`), so they hold at any size. "<= 480p" used to fall to 360p on videos without 480p.
+DOWNLOAD_MAX_H = 1080
+ANALYSIS_MAX_H = 1080
+
+
+def download_max_height(job: dict) -> int:
+    return int(job.get("downloadMaxHeight") or DOWNLOAD_MAX_H)
+
+
+def analysis_max_height(job: dict) -> int:
+    return int(job.get("maxHeight") or ANALYSIS_MAX_H)
+
+
+_H264_ARGS: list[str] | None = None
+
+
+def h264_args(quality: int = 20) -> list[str]:
+    """ffmpeg H.264 encoder arguments: NVENC when an NVIDIA GPU can encode (several times faster at
+    1080p), libx264 otherwise. `quality` ~ x264 CRF (lower = sharper, bigger). POC_ENCODER=cpu forces x264."""
+    global _H264_ARGS
+    if _H264_ARGS is None:
+        nvenc = False
+        if os.environ.get("POC_ENCODER", "").strip().lower() != "cpu":
+            import imageio_ffmpeg
+
+            test = [
+                imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-loglevel", "error",
+                "-f", "lavfi", "-i", "color=c=black:s=320x240:d=0.2", "-c:v", "h264_nvenc", "-f", "null", "-",
+            ]
+            try:
+                nvenc = subprocess.run(test, capture_output=True, timeout=30).returncode == 0
+            except (OSError, subprocess.TimeoutExpired):
+                nvenc = False
+        _H264_ARGS = (
+            ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "{q}", "-b:v", "0"]
+            if nvenc
+            else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "{q}"]
+        )
+    return [a.replace("{q}", str(quality)) for a in _H264_ARGS] + ["-pix_fmt", "yuv420p"]
+
+
+def rescale_calibration_points(job: dict, old_size: tuple[int, int], new_size: tuple[int, int]) -> bool:
+    """The clicked court points are pixels of the analysis frame: when a re-download changes that
+    size (e.g. 480p -> 1080p), scale them along so the admin doesn't have to click them again."""
+    calib = job.get("calibration") or {}
+    if not calib.get("points") or old_size == new_size or not all(old_size):
+        return False
+    sx, sy = new_size[0] / old_size[0], new_size[1] / old_size[1]
+    calib["points"] = [{**p, "px": [round(p["px"][0] * sx, 1), round(p["px"][1] * sy, 1)]} for p in calib["points"]]
+    if calib.get("obsBarTopY") is not None:
+        calib["obsBarTopY"] = int(round(calib["obsBarTopY"] * sy))
+    job["calibration"] = calib
+    return True
+
+
+def yt_format(max_h: int, audio: bool = True) -> str:
+    """yt-dlp format: best video up to `max_h` (not AV1, which OpenCV can't always decode) + m4a audio."""
+    v = f"bv*[height<={max_h}][vcodec!^=av01]"
+    if not audio:
+        return f"{v}/b[height<={max_h}]"
+    return f"{v}+ba[ext=m4a]/{v}+ba/b[height<={max_h}]"
+
+
+def yt_format_sort(max_h: int) -> list[str]:
+    """yt-dlp sort: highest resolution up to `max_h` first, then H.264, then a plain https file over HLS."""
+    return [f"res:{max_h}", "vcodec:h264", "proto:https"]
+
+
+def analysis_size(width: int, height: int, max_h: int = ANALYSIS_MAX_H) -> tuple[int, int]:
     """Frame size every step analyses at: height capped at `max_h`, width kept even. The live scan,
     the calibration frame and every per-match cut use this same size, so clicked calibration points
     stay valid across them."""
@@ -104,11 +178,24 @@ def read_json(path: Path) -> dict:
 
 
 def write_json(path: Path, data, indent: int | None = 2) -> None:
+    """Atomic write (temp file + rename). On Windows the rename is refused while another process
+    (the website, or the runner watching a match's status.json) has the file open for a moment,
+    so it is retried for a few seconds before giving up."""
+    import time
+
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp = path.with_suffix(f"{path.suffix}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=indent) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    for attempt in range(40):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == 39:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05 + 0.01 * attempt)
 
 
 def load_job(job_dir: str | Path) -> tuple[dict, JobPaths]:

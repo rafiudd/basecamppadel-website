@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
+  DEFAULT_DOWNLOAD_HEIGHT,
+  DOWNLOAD_HEIGHTS,
+  formatDuration,
+  formatElapsed,
   formatTimecode,
   isJobRunning,
   localJobQuery,
@@ -13,9 +17,11 @@ import {
   type LiveScan,
   type LiveSegment,
   type SegmentParams,
+  type StepRun,
 } from "@/lib/aiLocal";
 import { CalibrationEditor } from "./CalibrationEditor";
 import { LiveSegmentsReview } from "./LiveSegmentsReview";
+import { RefFramePicker } from "./RefFramePicker";
 import { jobFileUrl, studioApi } from "./api";
 
 const STEP_LABEL: Record<JobStep, string> = {
@@ -49,12 +55,15 @@ function StepCard({
   title,
   done,
   locked,
+  run,
   children,
 }: {
   n: number;
   title: string;
   done: boolean;
   locked?: boolean;
+  /** Latest run of this step, to show how long it took. */
+  run?: StepRun;
   children: React.ReactNode;
 }) {
   return (
@@ -69,6 +78,11 @@ function StepCard({
           {done ? "✓" : n}
         </span>
         {title}
+        {run && (
+          <span className={`ml-auto text-xs font-normal ${run.state === "done" ? "text-snow/50" : "text-coral-soft"}`}>
+            {run.state === "done" ? "selesai dalam" : "gagal setelah"} {formatElapsed(run.durationSec)}
+          </span>
+        )}
       </h3>
       {children}
     </section>
@@ -86,7 +100,59 @@ function QualityWarnings({ warnings }: { warnings?: string[] }) {
   );
 }
 
+function RunHistory({ runs }: { runs: StepRun[] }) {
+  return (
+    <details className="rounded-xl border border-snow/10 p-4">
+      <summary className="cursor-pointer text-sm font-bold">Riwayat waktu proses ({runs.length})</summary>
+      <ul className="mt-3 flex flex-col gap-2 text-sm">
+        {runs.map((r) => {
+          const when = new Date(r.startedAt).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+          const perVideo = r.videoSec && r.step !== "calibrate" && r.step !== "matches" ? r.durationSec / r.videoSec : null;
+          const parts = r.step === "matches" || r.phases.length > 1 ? r.phases : [];
+          return (
+            <li key={`${r.step}-${r.startedAt}`} className="border-b border-snow/10 pb-2 last:border-0 last:pb-0">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <b>{STEP_LABEL[r.step]}</b>
+                <span className={r.state === "done" ? "" : "text-coral-soft"}>
+                  {r.state === "done" ? "" : "gagal setelah "}
+                  {formatElapsed(r.durationSec)}
+                </span>
+                {perVideo != null && (
+                  <span className="text-snow/50">
+                    · video {formatTimecode(r.videoSec!)} ({perVideo.toLocaleString("id-ID", { maximumFractionDigits: 2 })}× durasi video)
+                  </span>
+                )}
+                <span className="ml-auto text-xs text-snow/50">{when}</span>
+              </div>
+              {parts.length > 0 && (
+                <p className="text-xs text-snow/60">
+                  {parts
+                    .map(
+                      (p) =>
+                        `${p.label} ${p.ok === false ? "gagal setelah " : ""}${formatElapsed(p.sec)}${p.videoSec ? ` (video ${formatTimecode(p.videoSec)})` : ""}`,
+                    )
+                    .join(" · ")}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </details>
+  );
+}
+
 function ProgressBar({ status }: { status: JobStatus }) {
+  // Both stamps come from the same writer, so their difference is the running time at the last update.
+  const elapsed =
+    status.startedAt && status.updatedAt ? (Date.parse(status.updatedAt) - Date.parse(status.startedAt)) / 1000 : NaN;
+  const info = [status.speed, Number.isFinite(elapsed) && elapsed >= 1 ? `berjalan ${formatTimecode(elapsed)}` : null];
+  const left =
+    status.etaSec == null
+      ? "menghitung sisa waktu…"
+      : status.phaseEtaSec != null
+        ? `match ini ±${formatDuration(status.phaseEtaSec)} · semua ±${formatDuration(status.etaSec)} lagi`
+        : `±${formatDuration(status.etaSec)} lagi`;
   return (
     <div className="flex flex-col gap-1.5" role="status" aria-live="polite">
       <div className="flex justify-between text-sm">
@@ -95,6 +161,10 @@ function ProgressBar({ status }: { status: JobStatus }) {
       </div>
       <div className="h-2 rounded-full bg-snow/10 overflow-hidden">
         <div className="h-full bg-volt transition-[width] duration-500" style={{ width: `${Math.max(3, status.progress)}%` }} />
+      </div>
+      <div className="flex flex-wrap justify-between gap-x-3 text-xs text-snow/60">
+        <span>{info.filter(Boolean).join(" · ")}</span>
+        <span>{left}</span>
       </div>
     </div>
   );
@@ -117,6 +187,8 @@ export function JobPanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editCalibration, setEditCalibration] = useState(false);
+  /** Resolution picked in step 1; null = what job.json has. */
+  const [downloadHeight, setDownloadHeight] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -155,22 +227,25 @@ export function JobPanel({
     if (finishedAt) onChanged();
   }, [finishedAt, onChanged]);
 
-  async function act(fn: () => Promise<unknown>) {
+  /** Runs an API call, then reloads the job; resolves false (with the error shown) when it failed. */
+  async function act(fn: () => Promise<unknown>): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
       await fn();
       await load();
       onChanged();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  const run = (step: JobStep) =>
-    act(() => studioApi(`/api/ai-local/jobs/${encodeURIComponent(jobId)}/run`, { method: "POST", body: { step } }));
+  const run = (step: JobStep, extra?: { resolution: number }) =>
+    act(() => studioApi(`/api/ai-local/jobs/${encodeURIComponent(jobId)}/run`, { method: "POST", body: { step, ...extra } }));
 
   if (!detail) {
     return <p className="text-snow/60">{error ?? "Memuat job…"}</p>;
@@ -178,11 +253,16 @@ export function JobPanel({
 
   const { job, status, clipInfo, calibration } = detail;
   const stepRunning = (step: JobStep) => running && status?.step === step;
+  const lastRun = (step: JobStep) => (running && status?.step === step ? undefined : detail.runs.find((r) => r.step === step));
   const stepFailed = (step: JobStep) =>
     status?.step === step && (status.state === "error" || status.state === "cancelled") ? status : null;
   const prepared = Boolean(clipInfo && detail.hasRefFrame);
-  const showEditor = prepared && !running && (editCalibration || !calibration);
+  const frameUrl = jobFileUrl(job.id, "raw/frame.jpg", `${detail.version}-${clipInfo?.ref_frame_sec ?? ""}`);
   const live = job.mode === "live";
+  const fromYoutube = job.source.type === "youtube";
+  // Older jobs analysed at 480 while downloading 1080: show what they analyse at
+  const height = downloadHeight ?? (job.maxHeight || DEFAULT_DOWNLOAD_HEIGHT);
+  const heightOption = DOWNLOAD_HEIGHTS.find((h) => h.value === height) ?? DOWNLOAD_HEIGHTS[0];
   const scanned = Boolean(detail.hasScan && scan);
   const children = detail.children ?? [];
   const saveSegments = (segments: LiveSegment[], params: SegmentParams, process: boolean) =>
@@ -264,70 +344,119 @@ export function JobPanel({
         </p>
       )}
 
-      <StepCard n={1} title={live ? "Ambil video live penuh" : "Ambil video"} done={prepared}>
+      <StepCard n={1} title={live ? "Ambil video live penuh" : "Ambil video"} done={prepared} run={lastRun("prepare")}>
         {stepRunning("prepare") && status ? (
           <ProgressBar status={status} />
         ) : (
           <div className="flex flex-wrap items-center gap-3">
             {clipInfo && (
               <span className="text-sm text-snow/70">
-                {clipInfo.width}×{clipInfo.height} · {Math.round(clipInfo.fps)} fps · {formatTimecode(clipInfo.duration_sec)} ·{" "}
-                {clipInfo.size_mb} MB
+                {clipInfo.source_height && clipInfo.source_height !== clipInfo.height
+                  ? `sumber ${clipInfo.source_width}×${clipInfo.source_height} → analisis ${clipInfo.width}×${clipInfo.height}`
+                  : `${clipInfo.width}×${clipInfo.height}`}{" "}
+                · {Math.round(clipInfo.fps)} fps · {formatTimecode(clipInfo.duration_sec)} · {clipInfo.size_mb} MB
               </span>
             )}
-            <button type="button" className={`btn ${prepared ? "" : "btn-volt"}`} disabled={busy || running} onClick={() => run("prepare")}>
+            <label className="flex items-center gap-2 text-sm text-snow/70">
+              Resolusi
+              <select
+                className="field w-auto py-2"
+                value={heightOption.value}
+                disabled={busy || running}
+                onChange={(e) => setDownloadHeight(Number(e.target.value))}
+              >
+                {DOWNLOAD_HEIGHTS.map((h) => (
+                  <option key={h.value} value={h.value}>
+                    {h.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className={`btn ${prepared ? "" : "btn-volt"}`}
+              disabled={busy || running}
+              onClick={() => run("prepare", { resolution: heightOption.value })}
+            >
               {prepared ? "Ambil ulang" : "Mulai ambil video"}
             </button>
-            {prepared && <span className="text-xs text-snow/50">Ambil ulang akan menghapus kalibrasi & hasil AI job ini.</span>}
-            {live && !prepared && (
-              <span className="text-xs text-snow/50">Live 2 jam di 480p ±300–600 MB, lama unduh tergantung internet.</span>
-            )}
+            <span className="text-xs text-snow/50">
+              {fromYoutube ? "Diambil resolusi tertinggi yang ada sampai pilihan ini" : "File dipakai sampai resolusi ini"}, dan
+              AI menganalisis di resolusi yang sama (1080p ±2× lebih lama dari 480p).
+              {fromYoutube && live && !prepared && ` Live 2 jam ${heightOption.liveSize}, lama unduh tergantung internet.`}
+              {prepared &&
+                ` Ambil ulang menghapus hasil scan & AI job ini. Titik kalibrasi tetap dipakai (ikut diskalakan)${
+                  fromYoutube && live ? ", dan video yang sudah terunduh di resolusi ini tidak diunduh lagi" : ""
+                }.`}
+            </span>
           </div>
         )}
         {failure("prepare")}
       </StepCard>
 
-      <StepCard n={2} title="Kalibrasi lapangan" done={Boolean(calibration)} locked={!prepared}>
+      <StepCard n={2} title="Kalibrasi lapangan" done={Boolean(calibration)} locked={!prepared} run={lastRun("calibrate")}>
         {!prepared ? (
           <p className="text-sm text-snow/60">Tersedia setelah video diambil.</p>
         ) : stepRunning("calibrate") && status ? (
           <ProgressBar status={status} />
-        ) : showEditor && clipInfo ? (
-          <CalibrationEditor
-            frameUrl={jobFileUrl(job.id, "raw/frame.jpg", detail.version)}
-            width={clipInfo.width}
-            height={clipInfo.height}
-            initialPoints={job.calibration?.points ?? []}
-            initialObsTopY={job.calibration?.obsBarTopY ?? null}
-            saving={busy}
-            onSave={(points, obsBarTopY) => {
-              void act(() =>
-                studioApi(`/api/ai-local/jobs/${encodeURIComponent(jobId)}/calibration`, {
-                  method: "PUT",
-                  body: { points, obsBarTopY },
-                }),
-              ).then(() => setEditCalibration(false));
-            }}
-          />
-        ) : calibration ? (
+        ) : clipInfo ? (
           <div className="flex flex-col gap-3">
+            <RefFramePicker
+              jobId={job.id}
+              durationSec={clipInfo.duration_sec}
+              currentSec={clipInfo.ref_frame_sec ?? null}
+              width={clipInfo.width}
+              height={clipInfo.height}
+              busy={busy || running}
+              onPick={(sec) =>
+                act(() => studioApi(`/api/ai-local/jobs/${encodeURIComponent(jobId)}/ref-frame`, { method: "POST", body: { sec } }))
+              }
+            />
             {/* eslint-disable-next-line @next/next/no-img-element -- local job image served by the dev API */}
             <img
-              src={jobFileUrl(job.id, "calibration_preview.jpg", detail.version)}
-              alt="Hasil kalibrasi: garis lapangan, area analisis dan crop lapangan jauh"
+              src={calibration ? jobFileUrl(job.id, "calibration_preview.jpg", detail.version) : frameUrl}
+              alt={calibration ? "Hasil kalibrasi: garis lapangan, area analisis dan crop lapangan jauh" : "Frame referensi untuk kalibrasi"}
               className="w-full rounded-lg"
             />
-            <p className="text-sm text-snow/70">
-              {calibration.pointCount} titik · selisih rata-rata{" "}
-              <b className={calibration.meanErrorM > 0.3 ? "text-coral-soft" : "text-win-soft"}>{calibration.meanErrorM.toFixed(2)} m</b>{" "}
-              (maks {calibration.maxErrorM.toFixed(2)} m). Hijau = garis lapangan, ungu = area zoom pemain jauh, kuning = area yang dianalisis,
-              merah = batas bawah.
-            </p>
+            {calibration ? (
+              <p className="text-sm text-snow/70">
+                {calibration.pointCount} titik · selisih rata-rata{" "}
+                <b className={calibration.meanErrorM > 0.3 ? "text-coral-soft" : "text-win-soft"}>{calibration.meanErrorM.toFixed(2)} m</b>{" "}
+                (maks {calibration.maxErrorM.toFixed(2)} m). Hijau = garis lapangan, ungu = area zoom pemain jauh, kuning = area yang dianalisis,
+                merah = batas bawah.
+              </p>
+            ) : (
+              <p className="text-sm text-snow/70">Belum dikalibrasi. Tandai titik-titik lapangan di layar penuh, bisa di-zoom untuk presisi.</p>
+            )}
             <div>
-              <button type="button" className="btn" disabled={busy || running} onClick={() => setEditCalibration(true)}>
-                Ubah kalibrasi
+              <button
+                type="button"
+                className={`btn ${calibration ? "" : "btn-volt"}`}
+                disabled={busy || running}
+                onClick={() => setEditCalibration(true)}
+              >
+                {calibration ? "Ubah kalibrasi" : "Kalibrasi"}
               </button>
             </div>
+            {editCalibration && (
+              <CalibrationEditor
+                frameUrl={frameUrl}
+                width={clipInfo.width}
+                height={clipInfo.height}
+                initialPoints={job.calibration?.points ?? []}
+                initialObsTopY={job.calibration?.obsBarTopY ?? null}
+                saving={busy}
+                onClose={() => setEditCalibration(false)}
+                onSave={(points, obsBarTopY) => {
+                  void act(() =>
+                    studioApi(`/api/ai-local/jobs/${encodeURIComponent(jobId)}/calibration`, {
+                      method: "PUT",
+                      body: { points, obsBarTopY },
+                    }),
+                  ).then((ok) => ok && setEditCalibration(false));
+                }}
+              />
+            )}
           </div>
         ) : null}
         {failure("calibrate")}
@@ -335,7 +464,7 @@ export function JobPanel({
 
       {live ? (
         <>
-          <StepCard n={3} title="Scan match di seluruh live" done={detail.hasScan} locked={!calibration}>
+          <StepCard n={3} title="Scan match di seluruh live" done={detail.hasScan} locked={!calibration} run={lastRun("scan")}>
             {!calibration ? (
               <p className="text-sm text-snow/60">Tersedia setelah kalibrasi disimpan.</p>
             ) : stepRunning("scan") && status ? (
@@ -375,7 +504,7 @@ export function JobPanel({
             )}
           </StepCard>
 
-          <StepCard n={5} title="Proses & hasil per match" done={children.length > 0 && children.every((c) => c.hasResult)} locked={children.length === 0}>
+          <StepCard n={5} title="Proses & hasil per match" done={children.length > 0 && children.every((c) => c.hasResult)} locked={children.length === 0} run={lastRun("matches")}>
             {children.length === 0 ? (
               <p className="text-sm text-snow/60">Tersedia setelah potongan match diproses.</p>
             ) : (
@@ -436,7 +565,7 @@ export function JobPanel({
         </>
       ) : (
         <>
-      <StepCard n={3} title="Proses AI" done={detail.hasResult} locked={!calibration}>
+      <StepCard n={3} title="Proses AI" done={detail.hasResult} locked={!calibration} run={lastRun("analyze")}>
         {!calibration ? (
           <p className="text-sm text-snow/60">Tersedia setelah kalibrasi disimpan.</p>
         ) : stepRunning("analyze") && status ? (
@@ -485,6 +614,8 @@ export function JobPanel({
       </StepCard>
         </>
       )}
+
+      {detail.runs.length > 0 && <RunHistory runs={detail.runs} />}
 
       {detail.logTail && (
         <details className="rounded-xl border border-snow/10 p-4" open={Boolean(stepFailed(status?.step ?? "prepare"))}>

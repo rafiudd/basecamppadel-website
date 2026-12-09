@@ -5,7 +5,9 @@ import path from "node:path";
 import {
   AI_LOCAL_STUDIO,
   COURT_POINTS,
+  DEFAULT_DOWNLOAD_HEIGHT,
   DEFAULT_SEGMENT_PARAMS,
+  DOWNLOAD_HEIGHTS,
   JOB_KINDS,
   MIN_CALIBRATION_POINTS,
   isJobRunning,
@@ -25,6 +27,7 @@ import {
   type JobStep,
   type LocalJob,
   type SetupReport,
+  type StepRun,
 } from "@/lib/aiLocal";
 import type { EventItem } from "@/lib/events";
 import { parseDateParts } from "@/lib/format";
@@ -40,6 +43,7 @@ import { getPocAiPayload, pocAiEvent, rewriteDemoHrefs, type PocAiUiContract } f
 const ROOT = process.cwd();
 const JOBS_DIR = path.join(ROOT, "poc-ai", "jobs");
 const RUNNER = path.join(ROOT, "poc-ai", "scripts", "job_runner.py");
+const CLIP_SCRIPT = path.join(ROOT, "poc-ai", "scripts", "download_match_clip.py");
 const POSE_MODEL = path.join(ROOT, "poc-ai", "vendor", "yolov8n-pose.pt");
 const BALL_MODEL = path.join(ROOT, "poc-ai", "vendor", "tracknetv3", "TrackNet_best.pt");
 const ID_RE = /^[a-z0-9][a-z0-9-]{2,80}$/;
@@ -79,10 +83,23 @@ async function readJsonFile<T>(file: string): Promise<T | null> {
   }
 }
 
+/** Atomic write; on Windows the rename is retried while the Python runner has the file open. */
 async function writeJsonFile(file: string, data: unknown): Promise<void> {
-  const tmp = `${file}.tmp`;
+  const tmp = `${file}.${process.pid}.tmp`;
   await fs.writeFile(tmp, JSON.stringify(data, null, 2) + "\n", "utf-8");
-  await fs.rename(tmp, file);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.rename(tmp, file);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (attempt >= 39 || (code !== "EPERM" && code !== "EACCES" && code !== "EBUSY")) {
+        await fs.rm(tmp, { force: true });
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 50 + 10 * attempt));
+    }
+  }
 }
 
 function isAlive(pid: number | null | undefined): boolean {
@@ -225,6 +242,7 @@ export async function getJobDetail(id: string): Promise<JobDetail> {
     hasScan: existsSync(path.join(dir, "scan.json")),
     children,
     version: status?.finishedAt ?? status?.updatedAt ?? job.createdAt,
+    runs: ((await readJsonFile<StepRun[]>(path.join(dir, "runs.json"))) ?? []).slice().reverse(),
     logTail: await tail(path.join(dir, "log.txt")),
   };
 }
@@ -308,7 +326,8 @@ export async function createJob(body: Record<string, unknown>): Promise<LocalJob
     source,
     startSec,
     endSec,
-    maxHeight: 480,
+    maxHeight: DEFAULT_DOWNLOAD_HEIGHT,
+    downloadMaxHeight: DEFAULT_DOWNLOAD_HEIGHT,
     players,
     officialScore: officialScore || null,
     calibration: null,
@@ -328,7 +347,8 @@ const STALE_AFTER: Record<JobStep, string[]> = {
   matches: [],
 };
 
-export async function runStep(id: string, step: JobStep): Promise<void> {
+/** `resolution` (prepare): one of DOWNLOAD_HEIGHTS, the height to analyse at and, for YouTube, to download. */
+export async function runStep(id: string, step: JobStep, options: { resolution?: unknown } = {}): Promise<void> {
   const dir = jobDir(id);
   const job = await readJob(id);
   await assertIdle(dir);
@@ -348,6 +368,15 @@ export async function runStep(id: string, step: JobStep): Promise<void> {
   const py = pythonPath();
   if (!process.env.POC_PYTHON && !existsSync(py)) {
     throw new JobError("Python venv belum dipasang (poc-ai/.venv). Ikuti panduan setup di atas.", 412);
+  }
+
+  if (step === "prepare" && options.resolution !== undefined) {
+    const height = Number(options.resolution);
+    if (!DOWNLOAD_HEIGHTS.some((h) => h.value === height)) throw new JobError("Pilihan resolusi tidak valid.");
+    const next: LocalJob = { ...job, maxHeight: height, ...(job.source.type === "youtube" ? { downloadMaxHeight: height } : {}) };
+    if (next.maxHeight !== job.maxHeight || next.downloadMaxHeight !== job.downloadMaxHeight) {
+      await writeJsonFile(path.join(dir, "job.json"), next);
+    }
   }
 
   await Promise.all(STALE_AFTER[step].map((f) => fs.rm(path.join(dir, f), { recursive: true, force: true })));
@@ -531,6 +560,28 @@ export async function saveSegments(id: string, body: Record<string, unknown>): P
   }
   await writeJsonFile(path.join(dir, "job.json"), { ...live, segments, segmentParams, matchJobs } satisfies LocalJob);
   await runStep(id, "matches");
+}
+
+/**
+ * Takes the calibration frame (raw/frame.jpg) again at `sec` of the job's video, for when the default
+ * time lands on a title card or replay. Saved calibration points stay: the camera doesn't move.
+ */
+export async function setRefFrame(id: string, sec: unknown): Promise<void> {
+  const dir = jobDir(id);
+  await assertIdle(dir);
+  const info = await readJsonFile<ClipInfo>(path.join(dir, "raw", "clip_info.json"));
+  if (!info) throw new JobError("Ambil video dulu.");
+  const at = Number(sec);
+  if (!Number.isFinite(at) || at < 0 || at > info.duration_sec) throw new JobError("Detik frame di luar durasi video.");
+  await new Promise<void>((resolve, reject) =>
+    execFile(
+      pythonPath(),
+      ["-u", CLIP_SCRIPT, "--job", dir, "--ref-frame", at.toFixed(2)],
+      { cwd: ROOT, timeout: 120_000, windowsHide: true, env: { ...process.env, PYTHONIOENCODING: "utf-8" } },
+      (err, _stdout, stderr) =>
+        err ? reject(new JobError(`Frame tidak bisa diambil: ${String(stderr || err.message).trim().slice(-300)}`, 500)) : resolve(),
+    ),
+  );
 }
 
 /** Stores the clicked court points (meters always taken from COURT_POINTS, never from the browser). */

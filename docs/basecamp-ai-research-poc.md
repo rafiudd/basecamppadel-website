@@ -179,6 +179,8 @@ Tambahkan 3 koleksi terpisah (tanpa mengubah skema lama):
 
 Diuji di dua rekaman: **C2 M3** (live `BMZvTDYtdYs`, potongan 29:27–38:45, 9:18, 854×480) dan **LAV** (rekaman HP, 9:32, 640×360). Mesin: laptop RTX 3050 4 GB. Semua hasil hanya di `poc-ai/jobs/` (lokal); tidak ada yang ditulis ke DB atau R2.
 
+> **Catatan resolusi (9 Des)**: LAV (`_SCnW1FDN5c`) tersedia sampai 1080p, tetapi terunduh 360p. Penyebabnya aturan unduh lama "maks 480p", sedangkan video itu tidak punya versi 480p. Sekarang Studio mengunduh resolusi tertinggi sampai 1080p dan **menganalisis di resolusi yang sama** (video Tracking ikut resolusi & fps asli). Angka LAV di bawah masih dari sumber 360p; ulangi setelah unduh ulang. Pada 2 menit live LAV Grand Final, 480p dan 1080p menemukan rally yang sama persis; 1080p melihat bola di ±5% lebih banyak frame, dengan waktu proses ±2× lebih lama. C2 memang hanya tersedia sampai 480p.
+
 ### 7.1 Ringkasan
 - **Bola**: TrackNetV3 (checkpoint resmi) dijalankan di GPU untuk **semua frame**, ±100 fps. Hasil deteksinya jauh lebih bersih dari pelacak warna.
 - **Rally & pukulan**: tidak lagi dari "bola dekat pemain di sampel 3 fps", tetapi dari lintasan bola 30 fps ([poc-ai/scripts/shot_detection.py](../poc-ai/scripts/shot_detection.py)).

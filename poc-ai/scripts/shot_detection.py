@@ -40,6 +40,11 @@ import numpy as np
 
 from job_common import fmt_mmss
 
+# Speeds and sizes below in "px" are pixels of an 854-wide frame (the 480p the rules were tuned on);
+# detect() rescales them to the real frame width, so a 1080p analysis uses the same rules.
+REF_WIDTH_PX = 854.0
+_px = 1.0  # real px per reference px for the running detect() call
+
 # Ball runs (tracklets)
 TRACK_MAX_GAP_FRAMES = 4          # frames without ball still inside one run
 TRACK_MAX_JUMP_W = 0.10           # max ball jump per frame, share of image width
@@ -127,9 +132,9 @@ def _tracklets(ball: dict[int, tuple[float, float]], width: int) -> list[list[in
 
 
 def _vel(ball, frames: list[int], i: int, j: int) -> tuple[float, float]:
-    """Ball velocity (px/frame) between run indices i -> j."""
+    """Ball velocity (reference px/frame, see REF_WIDTH_PX) between run indices i -> j."""
     (x0, y0), (x1, y1) = ball[frames[i]], ball[frames[j]]
-    df = max(1, frames[j] - frames[i])
+    df = max(1, frames[j] - frames[i]) * _px
     return (x1 - x0) / df, (y1 - y0) / df
 
 
@@ -200,8 +205,10 @@ def detect(
     player_names: list[str],
 ) -> tuple[list[dict], list[dict], dict]:
     """Returns (shots, rally_summaries, debug) in the shapes shot_and_match_analyzer expects."""
+    global _px
     fps = float(ball_track["fps"])
     width = int(ball_track["width"])
+    _px = width / REF_WIDTH_PX
     ball = {int(f): (float(x), float(y)) for f, _s, x, y, *_ in ball_track["frames"]}
     geom = calib["geometry"]
     fw = float(geom["far_width_px"])
@@ -229,7 +236,7 @@ def detect(
     for i, t in enumerate(runs):
         x0, y0 = ball[t[0]]
         vx, vy = run_vel(t, start=True)
-        band = max(4.0, net_row(x0) - far_row(x0))
+        band = max(4.0 * _px, net_row(x0) - far_row(x0))
         low = y0 >= net_row(x0) - REENTRY_LOW_SHARE * band
         prev = runs[i - 1] if i else None
         gap = (t[0] - prev[-1]) / fps if prev else 99.0
@@ -239,7 +246,7 @@ def detect(
     # ... and visible near-band turns from coming (down) to going (up)
     for e in events:
         x, y = e["pos"]
-        band = max(4.0, net_row(x) - far_row(x))
+        band = max(4.0 * _px, net_row(x) - far_row(x))
         if e["v_in"][1] > 0.8 and e["v_out"][1] < -0.8 and y >= net_row(x) - 0.3 * band:
             near_cands.append({"frame": e["frame"], "seen": e["frame"], "pos": (x, y), "dir": e["v_out"], "kind": "near-turn"})
 
@@ -252,7 +259,7 @@ def detect(
             if p is None:
                 continue
             x1, y1, x2, y2 = p["bbox"]
-            h = max(8.0, y2 - y1)
+            h = max(8.0 * _px, y2 - y1)
             target_y = y1 + 0.45 * h  # racket height
             x_at = x0 + (target_y - y0) / dy * dx if abs(dy) > 0.3 else x0
             x_at = max(-width, min(2 * width, x_at))
@@ -354,7 +361,7 @@ def detect(
         xs, ys = [ball[f][0] for f in t], [ball[f][1] for f in t]
         extent = math.hypot(max(xs) - min(xs), max(ys) - min(ys))
         path = sum(math.hypot(ball[t[i + 1]][0] - ball[t[i]][0], ball[t[i + 1]][1] - ball[t[i]][1]) for i in range(len(t) - 1))
-        return extent >= FLY_MIN_EXTENT_W * width and path / max(1, t[-1] - t[0]) >= FLY_MIN_SPEED_PX
+        return extent >= FLY_MIN_EXTENT_W * width and path / max(1, t[-1] - t[0]) / _px >= FLY_MIN_SPEED_PX
 
     fly = [t for t in runs if flying(t)]
     groups: list[list[list[int]]] = []
@@ -462,7 +469,7 @@ def _classify(h, prv, nxt, idx, bounces, ball, fps, fw, far_row, rally_end, vali
     dist_back = (20.0 - ym) if team_a else ym
     near_side = xm <= 1.25 or xm >= 8.75
     x1, y1, x2, y2 = p["bbox"]
-    hgt = max(8.0, y2 - y1)
+    hgt = max(8.0 * _px, y2 - y1)
     cx = (x1 + x2) / 2.0
     f_hit = h["frame"]
 

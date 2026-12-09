@@ -141,6 +141,24 @@ def main():
     print(json.dumps(info, indent=2))
 
 
+def run_ffmpeg_with_progress(cmd: list[str], duration_sec: float, label: str) -> None:
+    """Runs ffmpeg (output file last in `cmd`) and prints `Progress:` lines with its speed vs real time."""
+    proc = subprocess.Popen([*cmd[:-1], "-progress", "pipe:1", "-nostats", cmd[-1]], stdout=subprocess.PIPE, text=True)
+    assert proc.stdout is not None
+    speed, last = "", -1.0
+    for line in proc.stdout:
+        key, _, val = line.strip().partition("=")
+        if key == "speed":
+            speed = val.strip()
+        elif key == "out_time_us" and val.isdigit():
+            pct = min(99.0, int(val) / 1e6 / max(duration_sec, 1e-6) * 100.0)
+            if pct - last >= 1.0:
+                last = pct
+                print(f"Progress: {int(pct)}/100 ({pct:.1f}%) | {label} {speed}".rstrip(), flush=True)
+    if proc.wait() != 0:
+        raise subprocess.CalledProcessError(proc.returncode, cmd)
+
+
 def save_ref_frame(video: Path, out_jpg: Path, at_sec: float, size: tuple[int, int]) -> float:
     """Writes one frame (resized to the analysis size) for the calibration editor; returns its time."""
     cap = cv2.VideoCapture(str(video))
@@ -156,14 +174,35 @@ def save_ref_frame(video: Path, out_jpg: Path, at_sec: float, size: tuple[int, i
     return at_sec
 
 
+def keep_calibration_valid(job: dict, P, new_size: tuple[int, int]) -> None:
+    """Scales saved calibration points when this prepare changes the analysis frame size."""
+    from job_common import read_json, rescale_calibration_points, write_json
+
+    if not P.clip_info.exists():
+        return
+    old = read_json(P.clip_info)
+    if rescale_calibration_points(job, (int(old.get("width") or 0), int(old.get("height") or 0)), new_size):
+        write_json(P.job_json, job)
+        print(f"Titik kalibrasi diskalakan dari {old['width']}x{old['height']} ke {new_size[0]}x{new_size[1]}", flush=True)
+
+
 def run_live_job(job: dict, P) -> None:
     """Full live: download the whole VOD (YouTube) or use a local file in place, then save the
     calibration frame. Matches are found later by scan_live_matches.py and cut per match."""
-    from job_common import analysis_size, job_video_path, probe_video, write_json
+    from job_common import (
+        analysis_max_height, analysis_size, download_max_height, job_video_path, probe_video, read_json, write_json,
+        yt_format, yt_format_sort,
+    )
 
-    max_h = int(job.get("maxHeight") or 480)
+    max_h = analysis_max_height(job)
+    dl_h = download_max_height(job)
     source = job["source"]
-    if source["type"] == "youtube":
+    old_info = read_json(P.clip_info) if P.clip_info.exists() else {}
+    have = P.clip.exists() and dl_h in (old_info.get("download_max_height"), old_info.get("source_height"))
+    if source["type"] == "youtube" and have:
+        # Same resolution already downloaded (e.g. only the analysis size changed): don't fetch 2 GB again
+        print(f"Video {old_info.get('source_width')}x{old_info.get('source_height')} sudah ada, tidak diunduh ulang.", flush=True)
+    elif source["type"] == "youtube":
         import yt_dlp
 
         with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True}) as ydl:
@@ -192,10 +231,8 @@ def run_live_job(job: dict, P) -> None:
 
         out_tmpl = str(P.raw / "live_download.%(ext)s")
         opts = {
-            "format": (
-                f"bv*[height<={max_h}][vcodec^=avc1]+ba[ext=m4a]/"
-                f"bv*[height<={max_h}][vcodec^=vp9]+ba/bv*[height<={max_h}]+ba/b[height<={max_h}]"
-            ),
+            "format": yt_format(dl_h),
+            "format_sort": yt_format_sort(dl_h),
             "outtmpl": out_tmpl,
             "merge_output_format": "mp4",
             "ffmpeg_location": imageio_ffmpeg.get_ffmpeg_exe(),
@@ -225,6 +262,7 @@ def run_live_job(job: dict, P) -> None:
     video = job_video_path(job, P)
     info = probe_video(video)
     w, h = analysis_size(info["width"], info["height"], max_h)
+    keep_calibration_valid(job, P, (w, h))
     ref_sec = save_ref_frame(video, P.ref_frame, min(600.0, max(1.0, info["duration_sec"] * 0.25)), (w, h))
     clip_info = {
         "fps": round(info["fps"], 3),
@@ -232,19 +270,24 @@ def run_live_job(job: dict, P) -> None:
         "height": h,
         "source_width": info["width"],
         "source_height": info["height"],
+        **({"download_max_height": dl_h} if source["type"] == "youtube" else {}),
         "total_frames": info["total_frames"],
         "duration_sec": round(info["duration_sec"], 2),
         "size_mb": round(video.stat().st_size / (1024 * 1024), 2),
         "ref_frame_sec": ref_sec,
     }
     write_json(P.clip_info, clip_info)
+    print(f"Video sumber {info['width']}x{info['height']}, dianalisis di {w}x{h}", flush=True)
     print("Progress: 100/100 (100.0%)", flush=True)
     print(json.dumps(clip_info, indent=2), flush=True)
 
 
 def run_job(job_dir: str) -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from job_common import analysis_size, load_job, probe_video, write_json
+    from job_common import (
+        analysis_max_height, analysis_size, download_max_height, h264_args, load_job, probe_video, write_json, yt_format,
+        yt_format_sort,
+    )
 
     job, P = load_job(job_dir)
     P.raw.mkdir(parents=True, exist_ok=True)
@@ -258,27 +301,31 @@ def run_job(job_dir: str) -> None:
     if end <= start:
         raise ValueError("Menit selesai harus setelah menit mulai.")
     duration = end - start
-    max_h = int(job.get("maxHeight") or 480)
+    max_h = analysis_max_height(job)
     source = job["source"]
 
     inputs: list[str] = []
+    source_size: tuple[int, int] | None = None
     if source["type"] == "youtube":
         # yt-dlp as a module of the venv's own Python, so it works on Windows and Linux alike.
-        def stream_url(fmt: str) -> str:
+        def ytdlp_print(fmt: str, template: str, sort: list[str] | None = None) -> str:
             out = subprocess.run(
-                [sys.executable, "-m", "yt_dlp", "-g", "-f", fmt, source["url"]],
+                [sys.executable, "-m", "yt_dlp", "-f", fmt, *(["-S", ",".join(sort)] if sort else []), "-O", template, source["url"]],
                 capture_output=True, text=True,
             )
             if out.returncode != 0:
                 raise RuntimeError(f"yt-dlp gagal: {out.stderr.strip()[-600:]}")
             return out.stdout.strip().splitlines()[0]
 
-        v_url = stream_url(f"bestvideo[height<={max_h}][ext=mp4]/bestvideo[height<={max_h}]/best[height<={max_h}]")
+        dl_h = download_max_height(job)
+        size, v_url = ytdlp_print(yt_format(dl_h, audio=False), "%(width)sx%(height)s %(url)s", yt_format_sort(dl_h)).split(" ", 1)
+        sw, _, sh = size.partition("x")
+        source_size = (int(sw), int(sh)) if sw.isdigit() and sh.isdigit() else None
         try:
-            a_url = stream_url("bestaudio[ext=m4a]/bestaudio")
+            a_url = ytdlp_print("bestaudio[ext=m4a]/bestaudio", "%(url)s")
         except RuntimeError:
             a_url = None
-        print(f"Stream video ditemukan, memotong {start:.0f}s..{end:.0f}s ({duration:.0f}s)", flush=True)
+        print(f"Stream video {size} ditemukan, memotong {start:.0f}s..{end:.0f}s ({duration:.0f}s)", flush=True)
         inputs += ["-ss", str(start), "-t", str(duration), "-i", v_url]
         if a_url:
             inputs += ["-ss", str(start), "-t", str(duration), "-i", a_url]
@@ -293,21 +340,23 @@ def run_job(job_dir: str) -> None:
         # Exact size (not `-2`), identical to the live scan's frame size, so calibration points
         # copied from a full-live job stay valid on this cut.
         src_info = probe_video(src_path)
+        source_size = (src_info["width"], src_info["height"])
         size_w, size_h = analysis_size(src_info["width"], src_info["height"], max_h)
     else:
         raise ValueError(f"Sumber video tidak dikenal: {source['type']}")
 
-    # Downscale to the analysis height (the thresholds and CPU budget were sized for 480p).
+    # Scale to the analysis size (native up to `maxHeight`; a no-op when the source already fits)
     scale = f"scale={size_w}:{size_h}" if source["type"] == "file" else f"scale=-2:'min({max_h},ih)'"
-    subprocess.run(
+    run_ffmpeg_with_progress(
         [
             ffmpeg_bin, "-y", *inputs, *maps,
             "-vf", scale,
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+            *h264_args(20),
             "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
             str(P.clip),
         ],
-        check=True,
+        duration,
+        "potong",
     )
 
     cap = cv2.VideoCapture(str(P.clip))
@@ -315,18 +364,15 @@ def run_job(job_dir: str) -> None:
     w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    ref_sec = min(30.0, max(1.0, (total_frames / fps) / 3.0))
-    cap.set(cv2.CAP_PROP_POS_FRAMES, int(fps * ref_sec))
-    ok, frame = cap.read()
     cap.release()
-    if not ok:
-        raise RuntimeError("Clip terpotong, tapi frame referensi tidak bisa dibaca.")
-    cv2.imwrite(str(P.ref_frame), frame, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+    keep_calibration_valid(job, P, (w, h))
+    ref_sec = save_ref_frame(P.clip, P.ref_frame, min(30.0, max(1.0, (total_frames / fps) / 3.0)), (w, h))
 
     info = {
         "fps": round(fps, 3),
         "width": w,
         "height": h,
+        **({"source_width": source_size[0], "source_height": source_size[1]} if source_size else {}),
         "total_frames": total_frames,
         "duration_sec": round(total_frames / fps, 2),
         "size_mb": round(P.clip.stat().st_size / (1024 * 1024), 2),
@@ -336,11 +382,29 @@ def run_job(job_dir: str) -> None:
     print(json.dumps(info, indent=2), flush=True)
 
 
+def set_ref_frame(job_dir: str, at_sec: float) -> None:
+    """Saves the calibration frame again at another time of the job's video (the studio's frame
+    slider, e.g. when the default time lands on a title card). Calibration points stay valid: the
+    camera doesn't move."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from job_common import job_video_path, load_job, read_json, write_json
+
+    job, P = load_job(job_dir)
+    info = read_json(P.clip_info)
+    at = min(max(0.0, at_sec), max(0.0, float(info["duration_sec"]) - 0.5))
+    info["ref_frame_sec"] = round(save_ref_frame(job_video_path(job, P), P.ref_frame, at, (int(info["width"]), int(info["height"]))), 2)
+    write_json(P.clip_info, info)
+    print(f"Frame referensi disimpan dari detik {info['ref_frame_sec']}", flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--job", help="Job folder (poc-ai/jobs/<id>); omit to rerun the original PoC clip")
+    parser.add_argument("--ref-frame", type=float, metavar="SEC", help="With --job: only save the calibration frame at SEC")
     args = parser.parse_args()
-    if args.job:
+    if args.job and args.ref_frame is not None:
+        set_ref_frame(args.job, args.ref_frame)
+    elif args.job:
         run_job(args.job)
     else:
         main()

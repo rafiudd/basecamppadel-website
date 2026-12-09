@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import cv2
@@ -76,6 +77,7 @@ def main(job_dir: str) -> None:
     next_thumb = 0.0
     last_pct = -1.0
     idx = 0
+    t_start = time.perf_counter()
     try:
         while True:
             buf = proc.stdout.read(frame_bytes)
@@ -106,7 +108,8 @@ def main(job_dir: str) -> None:
             pct = min(100.0, idx / total * 100.0)
             if pct - last_pct >= 1.0:
                 last_pct = pct
-                print(f"Progress: {idx}/{total} ({pct:.1f}%) | menit {t / 60:.0f}", flush=True)
+                speed = t / max(time.perf_counter() - t_start, 1e-6)
+                print(f"Progress: {idx}/{total} ({pct:.1f}%) | scan {speed:.0f}× durasi video | menit {t / 60:.0f}", flush=True)
     finally:
         proc.stdout.close()
         proc.wait()

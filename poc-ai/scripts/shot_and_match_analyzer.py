@@ -387,8 +387,9 @@ def extract_thumbnails(moments: list[dict]):
         cap.set(cv2.CAP_PROP_POS_FRAMES, int(sec * fps))
         ok, frame = cap.read()
         if ok:
-            # Crop above OBS bar or resize cleanly to 16:9 thumbnail
-            thumb = cv2.resize(frame[:THUMB_CROP_Y, :], (480, 270))
+            # Crop above OBS bar or resize cleanly to 16:9 thumbnail (960 wide from a 720p+ source)
+            size = (960, 540) if frame.shape[1] >= 1280 else (480, 270)
+            thumb = cv2.resize(frame[:THUMB_CROP_Y, :], size, interpolation=cv2.INTER_AREA)
             fname = f"clip_{i+1:02d}.jpg"
             cv2.imwrite(str(THUMBS_DIR / fname), thumb, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
             m["thumbnailUrl"] = f"{THUMB_URL_PREFIX}{fname}"
