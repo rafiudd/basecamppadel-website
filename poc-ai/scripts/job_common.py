@@ -223,8 +223,8 @@ def project(H_court_to_img: np.ndarray, xm: float, ym: float) -> tuple[float, fl
     return float(v[0] / v[2]), float(v[1] / v[2])
 
 
-def auto_visible_polygon(H_court_to_img: np.ndarray, width: int, obs_top_y: int, margin_m: float = 0.6) -> list[list[int]]:
-    """Image-space outline of the court (plus a margin), clipped to the frame and above the score bar."""
+def auto_visible_polygon(H_court_to_img: np.ndarray, width: int, obs_top_y: int, margin_m: float = 0.25) -> list[list[int]]:
+    """Image-space outline of the court (plus a small homography margin), clipped to the frame and above the score bar."""
     lo, hi_x, hi_y = -margin_m, 10.0 + margin_m, 20.0 + margin_m
     samples: list[tuple[float, float]] = []
     steps = np.linspace(0.0, 1.0, 81)
@@ -293,13 +293,13 @@ def derive_geometry(H_court_to_img: np.ndarray, width: int, height: int, obs_top
         "net_y": round(net_y, 1),
         "far_crop": [far_x0, far_y0, far_x1, far_y1],
         "near_y0": clamp_y(far_base_y - 0.306 * fw),
-        "near_min_feet_y": round(net_y - 0.0215 * fw, 1),
+        "near_min_feet_y": round(net_y - 0.008 * fw, 1),
         "near_min_h": round(0.157 * fw, 1),
         "far_min_h": round(0.097 * fw, 1),
         "far_max_h": round(0.32 * fw, 1),
-        "far_max_y2": round(net_y + 0.013 * fw, 1),
+        "far_max_y2": round(net_y + 0.008 * fw, 1),
         "far_feet_floor_y": round(far_base_y - 0.5, 1),
-        "poly_margin_px": round(24.0 * k, 1),
+        "poly_margin_px": round(10.0 * k, 1),
         "ball_mask_top_y": clamp_y(far_y0 - 0.18 * fw),
         "ball_y_floor": round(far_base_y, 1),
         "lob_ball_y": round(far_base_y - 0.04 * fw, 1),

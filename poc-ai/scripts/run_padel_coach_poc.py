@@ -52,13 +52,15 @@ COCO_SKELETON = [
 # Pixel geometry of the original PoC camera (Padel Hubz C2, 854x480). Job mode overwrites all of
 # these from the calibration through `apply_geometry`, so they follow whichever camera is analysed.
 FAR_X0, FAR_Y0, FAR_X1, FAR_Y1 = 215, 138, 648, 280
+FAR_WIDTH_PX = 350.0
+NET_Y = 267.0
 NEAR_Y0 = 115
-NEAR_MIN_FEET_Y = 260.0    # near players' feet must be below this (just above the net line)
+NEAR_MIN_FEET_Y = 264.0    # near players' feet must be below this (net line)
 NEAR_MIN_H = 55.0          # min bbox height of a near player
 FAR_MIN_H, FAR_MAX_H = 34.0, 112.0  # bbox height range of a far player
-FAR_MAX_Y2 = 272.0         # far player's feet can't be lower than this (net line)
+FAR_MAX_Y2 = 270.0         # far player's feet can't be lower than this (net line)
 FAR_FEET_FLOOR_Y = 221.5   # far feet are clamped to the far baseline
-POLY_MARGIN_PX = 24.0      # how far outside the court polygon a near player may stand
+POLY_MARGIN_PX = 10.0      # how far outside the court polygon a player may stand
 BALL_MASK_TOP_Y = 75       # ignore yellow blobs above this (ceiling, banners)
 BALL_SCALE = 1.0           # px distances / areas of the ball tracker scale with the court size
 BALL_Y_FLOOR = 222.0       # ball pixel y used for court projection is clamped to the far baseline
@@ -75,22 +77,34 @@ RADAR_SLOT_LABELS = ["A1 (#5 Abu)", "A2 (Hitam)", "B1 (Kiri)", "B2 (Kanan)"]
 
 def apply_geometry(geom: dict, device: str) -> None:
     """Job mode: replace the C2 pixel constants with ones derived from this job's calibration."""
-    global FAR_X0, FAR_Y0, FAR_X1, FAR_Y1, NEAR_Y0, NEAR_MIN_FEET_Y, NEAR_MIN_H, FAR_MIN_H, FAR_MAX_H
-    global FAR_MAX_Y2, FAR_FEET_FLOOR_Y, POLY_MARGIN_PX, BALL_MASK_TOP_Y, BALL_SCALE, BALL_Y_FLOOR, DEVICE, FAR_IMGSZ
+    global FAR_X0, FAR_Y0, FAR_X1, FAR_Y1, FAR_WIDTH_PX, NET_Y, NEAR_Y0, NEAR_MIN_FEET_Y, NEAR_MIN_H
+    global FAR_MIN_H, FAR_MAX_H, FAR_MAX_Y2, FAR_FEET_FLOOR_Y, POLY_MARGIN_PX, BALL_MASK_TOP_Y
+    global BALL_SCALE, BALL_Y_FLOOR, DEVICE, FAR_IMGSZ
     FAR_X0, FAR_Y0, FAR_X1, FAR_Y1 = geom["far_crop"]
+    FAR_WIDTH_PX = float(geom.get("far_width_px") or (350.0 * float(geom["scale_k"])))
+    NET_Y = float(geom.get("net_y") or 267.0 * float(geom["scale_k"]))
     # 512 for the ~430 px crop at 480p (unchanged); a 1080p crop keeps more of its detail, up to 960
     FAR_IMGSZ = int(min(960, max(512, round(max(FAR_X1 - FAR_X0, FAR_Y1 - FAR_Y0) / 32) * 32)))
     NEAR_Y0 = int(geom["near_y0"])
-    NEAR_MIN_FEET_Y = float(geom["near_min_feet_y"])
     NEAR_MIN_H = float(geom["near_min_h"])
     FAR_MIN_H, FAR_MAX_H = float(geom["far_min_h"]), float(geom["far_max_h"])
-    FAR_MAX_Y2 = float(geom["far_max_y2"])
     FAR_FEET_FLOOR_Y = float(geom["far_feet_floor_y"])
-    POLY_MARGIN_PX = float(geom["poly_margin_px"])
     BALL_MASK_TOP_Y = int(geom["ball_mask_top_y"])
     BALL_SCALE = float(geom["scale_k"])
     BALL_Y_FLOOR = float(geom["ball_y_floor"])
+    # Enforce tight net/polygon caps even when re-running jobs calibrated with older wide margins.
+    NEAR_MIN_FEET_Y = max(float(geom["near_min_feet_y"]), NET_Y - 0.008 * FAR_WIDTH_PX)
+    FAR_MAX_Y2 = min(float(geom["far_max_y2"]), NET_Y + 0.008 * FAR_WIDTH_PX)
+    POLY_MARGIN_PX = min(float(geom["poly_margin_px"]), 10.0 * BALL_SCALE)
     DEVICE = device
+
+
+def px_to_court_raw(H: np.ndarray, u: float, v: float) -> tuple[float, float] | None:
+    """Unclipped pixel -> court meters, preserving homography sign. Returns None near the horizon."""
+    vec = H @ np.array([u, v, 1.0], dtype=np.float64)
+    if abs(vec[2]) <= 1e-8:
+        return None
+    return float(vec[0] / vec[2]), float(vec[1] / vec[2])
 
 
 def px_to_court(H: np.ndarray, u: float, v: float) -> tuple[float, float]:
@@ -99,6 +113,50 @@ def px_to_court(H: np.ndarray, u: float, v: float) -> tuple[float, float]:
     w = vec[2] if abs(vec[2]) > 1e-8 else 1e-8
     vec = vec / w
     return float(np.clip(vec[0], -1.0, 11.0)), float(np.clip(vec[1], -1.5, 21.5))
+
+
+def _bbox_iou(a: list[float], b: list[float]) -> float:
+    ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])
+    ix2, iy2 = min(a[2], b[2]), min(a[3], b[3])
+    iw, ih = max(0.0, ix2 - ix1), max(0.0, iy2 - iy1)
+    inter = iw * ih
+    if inter <= 0.0:
+        return 0.0
+    area_a = max(0.0, a[2] - a[0]) * max(0.0, a[3] - a[1])
+    area_b = max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])
+    return inter / max(area_a + area_b - inter, 1e-6)
+
+
+def _has_body_keypoints(kps: list[list[float]] | None, min_valid: int = 3) -> bool:
+    if kps is None:
+        return True
+    return sum(1 for kx, ky in kps if kx > 1.0 and ky > 1.0) >= min_valid
+
+
+def _dedup_cross_half(dets: list[dict]) -> list[dict]:
+    """Drops duplicate near/far detections of the same player standing near the net."""
+    if len(dets) < 2:
+        return dets
+    drop = set()
+    for i in range(len(dets)):
+        if i in drop:
+            continue
+        for j in range(i + 1, len(dets)):
+            if j in drop or dets[i]["half"] == dets[j]["half"]:
+                continue
+            if _bbox_iou(dets[i]["bbox"], dets[j]["bbox"]) >= 0.45:
+                ym_i, ym_j = dets[i]["court_m"][1], dets[j]["court_m"][1]
+                avg_y = 0.5 * (ym_i + ym_j)
+                prefer_half = "far" if avg_y < 10.0 else "near"
+                if dets[i]["half"] != prefer_half and dets[j]["half"] == prefer_half:
+                    drop.add(i)
+                elif dets[j]["half"] != prefer_half and dets[i]["half"] == prefer_half:
+                    drop.add(j)
+                elif dets[i]["conf"] < dets[j]["conf"]:
+                    drop.add(i)
+                else:
+                    drop.add(j)
+    return [d for idx, d in enumerate(dets) if idx not in drop]
 
 
 def detect_two_stage_pose(
@@ -110,30 +168,41 @@ def detect_two_stage_pose(
 ) -> list[dict]:
     """
     Two-Stage Multi-Scale Pose Extraction:
-    - Stage A: Near-court ROI (`frame[NEAR_Y0:obs_top_y, :]`, imgsz=480) -> high-speed near-team pose
-    - Stage B: Far-court 2x Zoom Crop (`frame[FAR_Y0:FAR_Y1, FAR_X0:FAR_X1]`, imgsz=544) -> recovers small far-court players behind net!
+    - Stage A: Near-court ROI (`frame[NEAR_Y0:obs_top_y, :]`, imgsz=448) -> high-speed near-team pose
+    - Stage B: Far-court 2x Zoom Crop (`frame[FAR_Y0:FAR_Y1, FAR_X0:FAR_X1]`, imgsz=FAR_IMGSZ) -> small far-court players
+    Both stages enforce unclipped court bounds, visible polygon containment, and box/keypoint sanity
+    so bystanders outside the glass walls or behind the far court are rejected.
     """
     dets = []
+    near_min_w = 12.0 * BALL_SCALE
+    far_min_w = 8.0 * BALL_SCALE
+    far_raw_min_y = FAR_FEET_FLOOR_Y - 0.06 * FAR_WIDTH_PX
 
-    # Stage A: Near-court players (feet_y >= 260)
-    r_near = m_pose.predict(frame[NEAR_Y0:obs_top_y, :], imgsz=448, conf=0.24, device=DEVICE, verbose=False)[0]
+    # Stage A: Near-court players (feet_y >= NEAR_MIN_FEET_Y)
+    r_near = m_pose.predict(frame[NEAR_Y0:obs_top_y, :], imgsz=448, conf=0.26, device=DEVICE, verbose=False)[0]
     if r_near.boxes is not None and len(r_near.boxes) > 0:
         boxes = r_near.boxes.xyxy.cpu().numpy()
         confs = r_near.boxes.conf.cpu().numpy()
         kps_all = r_near.keypoints.xy.cpu().numpy() if (r_near.keypoints is not None and r_near.keypoints.xy is not None) else None
         for i in range(len(boxes)):
             x1, y1, x2, y2 = float(boxes[i][0]), float(boxes[i][1] + NEAR_Y0), float(boxes[i][2]), float(boxes[i][3] + NEAR_Y0)
+            bw, bh = x2 - x1, y2 - y1
             fx, fy = 0.5 * (x1 + x2), min(y2, float(obs_top_y - 1))
-            if fy < NEAR_MIN_FEET_Y or (y2 - y1) < NEAR_MIN_H:
+            if fy < NEAR_MIN_FEET_Y or bh < NEAR_MIN_H or bw < max(near_min_w, 0.16 * bh):
                 continue
             if cv2.pointPolygonTest(poly, (fx, fy), True) < -POLY_MARGIN_PX:
                 continue
-            xm, ym = px_to_court(H_img_to_court, fx, fy)
-            if not (-0.8 <= xm <= 10.8 and 9.0 <= ym <= 20.8):
+            raw = px_to_court_raw(H_img_to_court, fx, fy)
+            if raw is None:
+                continue
+            xm, ym = raw
+            if not (-0.22 <= xm <= 10.22 and 9.70 <= ym <= 20.50):
                 continue
             kps = None
             if kps_all is not None and i < len(kps_all):
                 kps = [[round(float(kx), 1), round(float(ky + NEAR_Y0), 1) if ky > 1 else 0.0] for kx, ky in kps_all[i]]
+                if not _has_body_keypoints(kps, min_valid=3):
+                    continue
             dets.append({
                 "bbox": [round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1)],
                 "feet_px": [round(fx, 1), round(fy, 1)],
@@ -141,10 +210,11 @@ def detect_two_stage_pose(
                 "conf": round(float(confs[i]), 3),
                 "kps": kps,
                 "half": "near",
+                "in_court": bool(0.0 <= xm <= 10.0 and 10.0 <= ym <= 20.2),
             })
 
-    # Stage B: Far-court Zoom Crop (feet_y < 274)
-    r_far = m_pose.predict(frame[FAR_Y0:FAR_Y1, FAR_X0:FAR_X1], imgsz=FAR_IMGSZ, conf=0.14, device=DEVICE, verbose=False)[0]
+    # Stage B: Far-court Zoom Crop (feet_y <= FAR_MAX_Y2)
+    r_far = m_pose.predict(frame[FAR_Y0:FAR_Y1, FAR_X0:FAR_X1], imgsz=FAR_IMGSZ, conf=0.24, device=DEVICE, verbose=False)[0]
     if r_far.boxes is not None and len(r_far.boxes) > 0:
         boxes = r_far.boxes.xyxy.cpu().numpy()
         confs = r_far.boxes.conf.cpu().numpy()
@@ -154,13 +224,25 @@ def detect_two_stage_pose(
             y1 = float(boxes[i][1] + FAR_Y0)
             x2 = float(boxes[i][2] + FAR_X0)
             y2 = float(boxes[i][3] + FAR_Y0)
-            bh = y2 - y1
-            # Exclude giant foreground player heads/torsos entering the far crop (far players are 38..105px tall)
-            if bh < FAR_MIN_H or bh > FAR_MAX_H or y2 > FAR_MAX_Y2:
+            bw, bh = x2 - x1, y2 - y1
+            # Exclude giant foreground heads/torsos and thin edge noise
+            if bh < FAR_MIN_H or bh > FAR_MAX_H or bw < max(far_min_w, 0.16 * bh) or y2 > FAR_MAX_Y2:
                 continue
-            fx, fy = 0.5 * (x1 + x2), max(y2, FAR_FEET_FLOOR_Y)
-            xm, ym = px_to_court(H_img_to_court, fx, fy)
-            if not (-0.6 <= xm <= 10.6 and -1.2 <= ym <= 9.8):
+            # Reject detections standing far behind the back glass before clamping jump feet
+            fx = 0.5 * (x1 + x2)
+            if y2 < far_raw_min_y:
+                continue
+            raw_unclamped = px_to_court_raw(H_img_to_court, fx, y2)
+            if raw_unclamped is None or raw_unclamped[1] < -2.0:
+                continue
+            fy = max(y2, FAR_FEET_FLOOR_Y)
+            if cv2.pointPolygonTest(poly, (fx, fy), True) < -POLY_MARGIN_PX:
+                continue
+            raw = px_to_court_raw(H_img_to_court, fx, fy)
+            if raw is None:
+                continue
+            xm, ym = raw
+            if not (-0.22 <= xm <= 10.22 and -0.35 <= ym <= 10.15):
                 continue
             kps = None
             if kps_all is not None and i < len(kps_all):
@@ -168,6 +250,8 @@ def detect_two_stage_pose(
                     [round(float(kx + FAR_X0), 1) if kx > 1 else 0.0, round(float(ky + FAR_Y0), 1) if ky > 1 else 0.0]
                     for kx, ky in kps_all[i]
                 ]
+                if not _has_body_keypoints(kps, min_valid=3):
+                    continue
             dets.append({
                 "bbox": [round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1)],
                 "feet_px": [round(fx, 1), round(fy, 1)],
@@ -175,9 +259,10 @@ def detect_two_stage_pose(
                 "conf": round(float(confs[i]), 3),
                 "kps": kps,
                 "half": "far",
+                "in_court": bool(0.0 <= xm <= 10.0 and -0.1 <= ym <= 10.0),
             })
 
-    return dets
+    return _dedup_cross_half(dets)
 
 
 def compute_background_median(video_path: Path, n_samples: int = 45) -> np.ndarray:
@@ -250,20 +335,54 @@ class FourSlotStabilizer:
         (2.5, 3.0),   # Slot 2: Tim B Kiri
         (7.5, 3.0),   # Slot 3: Tim B Kanan
     ]
+    MAX_DIRECT_MISS = 12   # ~4 s @ 3 fps pose sampling
+    EDGE_MAX_MISS = 6      # ~2 s: fringe detections only keep an active player, never steal a lost slot
+    EDGE_MAX_DIST_M = 2.2
+    REACQUIRE_HITS = 2     # consecutive core-court frames required before locking/re-acquiring a slot
+    REACQUIRE_STEP_M = 1.6
 
     def __init__(self):
         self.state_m = [list(a) for a in self.ANCHORS_M]
         self.state_bbox = [None, None, None, None]
         self.state_kps = [None, None, None, None]
         self.missing_age = [99, 99, 99, 99]
+        self.has_lock = [False, False, False, False]
+        self.pending: list[dict | None] = [None, None, None, None]
+
+    @staticmethod
+    def _is_core(det: dict, half: str) -> bool:
+        xm, ym = det["court_m"]
+        if not (0.15 <= xm <= 9.85):
+            return False
+        if half == "near":
+            return 10.05 <= ym <= 19.95
+        return 0.05 <= ym <= 9.95
+
+    @staticmethod
+    def _dist_m(a: list[float] | tuple[float, float], b: list[float] | tuple[float, float]) -> float:
+        return float(np.hypot(a[0] - b[0], a[1] - b[1]))
+
+    def _can_direct_match(self, det: dict, slot: int, half: str) -> tuple[bool, float]:
+        if not self.has_lock[slot] or self.missing_age[slot] > self.MAX_DIRECT_MISS:
+            return False, float("inf")
+        dist = self._dist_m(det["court_m"], self.state_m[slot])
+        core = self._is_core(det, half)
+        if not core:
+            if self.missing_age[slot] > self.EDGE_MAX_MISS or dist > self.EDGE_MAX_DIST_M:
+                return False, float("inf")
+            return True, dist + 1.2
+        max_reach = 2.6 + 0.20 * self.missing_age[slot]
+        if dist > max_reach:
+            return False, float("inf")
+        return True, dist
 
     def update(self, detections: list[dict]) -> list[dict | None]:
         near_dets = [d for d in detections if d.get("half") == "near"]
         far_dets = [d for d in detections if d.get("half") == "far"]
 
         assigned = [None, None, None, None]
-        self._assign_half(near_dets, [0, 1], assigned)
-        self._assign_half(far_dets, [2, 3], assigned)
+        self._assign_half(near_dets, [0, 1], "near", assigned)
+        self._assign_half(far_dets, [2, 3], "far", assigned)
 
         out = []
         for s in range(4):
@@ -271,13 +390,15 @@ class FourSlotStabilizer:
             if d is not None:
                 # Far-court players are ~40px tall: 1px of foot noise = metres. Smooth them harder.
                 base_alpha = 0.38 if s >= 2 else 0.62
-                alpha = base_alpha if self.missing_age[s] <= 3 else 1.0
+                alpha = base_alpha if (self.has_lock[s] and self.missing_age[s] <= 3) else 1.0
                 sm_x = alpha * d["court_m"][0] + (1 - alpha) * self.state_m[s][0]
                 sm_y = alpha * d["court_m"][1] + (1 - alpha) * self.state_m[s][1]
                 self.state_m[s] = [round(sm_x, 3), round(sm_y, 3)]
                 self.state_bbox[s] = d["bbox"]
                 self.state_kps[s] = d["kps"]
                 self.missing_age[s] = 0
+                self.has_lock[s] = True
+                self.pending[s] = None
                 out.append({
                     "slot": s,
                     "bbox": d["bbox"],
@@ -286,7 +407,7 @@ class FourSlotStabilizer:
                     "conf": d["conf"],
                     "interpolated": False,
                 })
-            elif self.missing_age[s] < 4 and self.state_bbox[s] is not None:
+            elif self.has_lock[s] and self.missing_age[s] < 4 and self.state_bbox[s] is not None:
                 self.missing_age[s] += 1
                 out.append({
                     "slot": s,
@@ -301,38 +422,148 @@ class FourSlotStabilizer:
                 out.append(None)
         return out
 
-    def _assign_half(self, dets: list[dict], slots: list[int], assigned: list):
+    def _assign_half(self, dets: list[dict], slots: list[int], half: str, assigned: list):
+        s0, s1 = slots
         if not dets:
+            for s in slots:
+                self._decay_pending(s)
             return
-        dets = sorted(dets, key=lambda x: x["conf"], reverse=True)[:2]
-        if len(dets) == 1:
-            d = dets[0]
-            c0 = np.hypot(d["court_m"][0] - self.state_m[slots[0]][0], d["court_m"][1] - self.state_m[slots[0]][1])
-            c1 = np.hypot(d["court_m"][0] - self.state_m[slots[1]][0], d["court_m"][1] - self.state_m[slots[1]][1])
-            c0 += 0.30 * abs(d["court_m"][0] - self.ANCHORS_M[slots[0]][0])
-            c1 += 0.30 * abs(d["court_m"][0] - self.ANCHORS_M[slots[1]][0])
-            assigned[slots[0] if c0 <= c1 else slots[1]] = d
+
+        # Keep up to 4 best candidates, preferring core-court detections over edge detections.
+        cands = sorted(dets, key=lambda d: (self._is_core(d, half), d["conf"]), reverse=True)[:4]
+
+        # 1. Optimal 1-to-1 gated matching for currently locked slots.
+        best_count = 0
+        best_cost = float("inf")
+        best_pair: tuple[int | None, int | None] = (None, None)
+
+        n = len(cands)
+        elig0 = [self._can_direct_match(cands[i], s0, half) for i in range(n)]
+        elig1 = [self._can_direct_match(cands[i], s1, half) for i in range(n)]
+
+        for i in range(n):
+            if elig0[i][0]:
+                if 1 > best_count or (1 == best_count and elig0[i][1] < best_cost):
+                    best_count, best_cost, best_pair = 1, elig0[i][1], (i, None)
+            if elig1[i][0]:
+                if 1 > best_count or (1 == best_count and elig1[i][1] < best_cost):
+                    best_count, best_cost, best_pair = 1, elig1[i][1], (None, i)
+            for j in range(n):
+                if i == j or not (elig0[i][0] and elig1[j][0]):
+                    continue
+                if self._dist_m(cands[i]["court_m"], cands[j]["court_m"]) < 0.45 and _bbox_iou(cands[i]["bbox"], cands[j]["bbox"]) >= 0.45:
+                    continue
+                total = elig0[i][1] + elig1[j][1]
+                if 2 > best_count or (2 == best_count and total < best_cost):
+                    best_count, best_cost, best_pair = 2, total, (i, j)
+
+        used_indices: set[int] = set()
+        if best_pair[0] is not None:
+            assigned[s0] = cands[best_pair[0]]
+            used_indices.add(best_pair[0])
+        if best_pair[1] is not None:
+            assigned[s1] = cands[best_pair[1]]
+            used_indices.add(best_pair[1])
+
+        # 2. Multi-frame core-court confirmation for unassigned (uninitialized or lost) slots.
+        unassigned = [s for s in slots if assigned[s] is None]
+        if not unassigned:
+            return
+
+        min_acquire_conf = 0.28 if half == "near" else 0.24
+        leftover: list[tuple[int, dict]] = []
+        for idx, d in enumerate(cands):
+            if idx in used_indices:
+                continue
+            if not self._is_core(d, half) or d["conf"] < min_acquire_conf:
+                continue
+            # Do not re-acquire a missing slot onto a duplicate box of the teammate already tracked.
+            teammate_conflict = False
+            for s in slots:
+                mate = assigned[s]
+                if mate is not None and (
+                    self._dist_m(d["court_m"], mate["court_m"]) < 0.80 or _bbox_iou(d["bbox"], mate["bbox"]) >= 0.35
+                ):
+                    teammate_conflict = True
+                    break
+            if not teammate_conflict:
+                leftover.append((idx, d))
+
+        if not leftover:
+            for s in unassigned:
+                self._decay_pending(s)
+            return
+
+        # Match each leftover core candidate to at most one unassigned slot.
+        chosen: dict[int, dict] = {}
+        if len(unassigned) == 1:
+            s = unassigned[0]
+            best_d = min(
+                leftover,
+                key=lambda item: self._acquire_cost(item[1], s),
+            )[1]
+            chosen[s] = best_d
         else:
-            d0, d1 = dets[0], dets[1]
-            # Sort left vs right primarily when horizontally well separated
-            if abs(d0["court_m"][0] - d1["court_m"][0]) > 1.2:
-                if d0["court_m"][0] <= d1["court_m"][0]:
-                    assigned[slots[0]], assigned[slots[1]] = d0, d1
-                else:
-                    assigned[slots[0]], assigned[slots[1]] = d1, d0
+            # Two unassigned slots: find best 1-to-1 assignment (either 1 or 2 leftover detections).
+            best_acq_count = 0
+            best_acq_cost = float("inf")
+            best_acq: tuple[dict | None, dict | None] = (None, None)
+            m = len(leftover)
+            for i in range(m):
+                d_i = leftover[i][1]
+                c_i0 = self._acquire_cost(d_i, s0)
+                if 1 > best_acq_count or (1 == best_acq_count and c_i0 < best_acq_cost):
+                    best_acq_count, best_acq_cost, best_acq = 1, c_i0, (d_i, None)
+                c_i1 = self._acquire_cost(d_i, s1)
+                if 1 > best_acq_count or (1 == best_acq_count and c_i1 < best_acq_cost):
+                    best_acq_count, best_acq_cost, best_acq = 1, c_i1, (None, d_i)
+                for j in range(m):
+                    if i == j:
+                        continue
+                    d_j = leftover[j][1]
+                    if self._dist_m(d_i["court_m"], d_j["court_m"]) < 0.60:
+                        continue
+                    c_tot = self._acquire_cost(d_i, s0) + self._acquire_cost(d_j, s1)
+                    if 2 > best_acq_count or (2 == best_acq_count and c_tot < best_acq_cost):
+                        best_acq_count, best_acq_cost, best_acq = 2, c_tot, (d_i, d_j)
+            if best_acq[0] is not None:
+                chosen[s0] = best_acq[0]
+            if best_acq[1] is not None:
+                chosen[s1] = best_acq[1]
+
+        for s in unassigned:
+            cand = chosen.get(s)
+            if cand is None:
+                self._decay_pending(s)
+                continue
+            pend = self.pending[s]
+            if pend is not None and self._dist_m(cand["court_m"], pend["court_m"]) <= self.REACQUIRE_STEP_M:
+                pend["hits"] += 1
+                pend["court_m"] = list(cand["court_m"])
+                pend["age"] = 0
             else:
-                cost_direct = (
-                    np.hypot(d0["court_m"][0] - self.state_m[slots[0]][0], d0["court_m"][1] - self.state_m[slots[0]][1])
-                    + np.hypot(d1["court_m"][0] - self.state_m[slots[1]][0], d1["court_m"][1] - self.state_m[slots[1]][1])
-                )
-                cost_swap = (
-                    np.hypot(d1["court_m"][0] - self.state_m[slots[0]][0], d1["court_m"][1] - self.state_m[slots[0]][1])
-                    + np.hypot(d0["court_m"][0] - self.state_m[slots[1]][0], d0["court_m"][1] - self.state_m[slots[1]][1])
-                )
-                if cost_direct <= cost_swap:
-                    assigned[slots[0]], assigned[slots[1]] = d0, d1
-                else:
-                    assigned[slots[0]], assigned[slots[1]] = d1, d0
+                self.pending[s] = {"court_m": list(cand["court_m"]), "hits": 1, "age": 0}
+                pend = self.pending[s]
+            if pend["hits"] >= self.REACQUIRE_HITS:
+                assigned[s] = cand
+                self.pending[s] = None
+
+    def _acquire_cost(self, det: dict, slot: int) -> float:
+        pend = self.pending[slot]
+        if pend is not None and self._dist_m(det["court_m"], pend["court_m"]) <= self.REACQUIRE_STEP_M:
+            return -5.0 + self._dist_m(det["court_m"], pend["court_m"])
+        anchor_bias = 0.60 * abs(det["court_m"][0] - self.ANCHORS_M[slot][0])
+        if self.has_lock[slot]:
+            return 0.40 * self._dist_m(det["court_m"], self.state_m[slot]) + anchor_bias
+        return self._dist_m(det["court_m"], self.ANCHORS_M[slot]) + anchor_bias
+
+    def _decay_pending(self, slot: int) -> None:
+        pend = self.pending[slot]
+        if pend is None:
+            return
+        pend["age"] += 1
+        if pend["age"] > 2:
+            self.pending[slot] = None
 
 
 def render_2d_court_canvas(
