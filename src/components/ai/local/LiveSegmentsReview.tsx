@@ -11,6 +11,7 @@ import {
   type SegmentParams,
 } from "@/lib/aiLocal";
 import { jobFileUrl } from "./api";
+import { VideoControls, handleVideoKey } from "../VideoControls";
 
 const PLAYER_SLOTS = ["A1 · dekat, kiri", "A2 · dekat, kanan", "B1 · jauh, kiri", "B2 · jauh, kanan"];
 const TIMELINE_COLS = 600;
@@ -241,15 +242,18 @@ export function LiveSegmentsReview({
 
       {/* Live video for checking cuts by eye */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_260px] gap-3 items-start">
-        <video
-          ref={videoRef}
-          src={jobFileUrl(jobId, "video", version)}
-          controls
-          preload="metadata"
-          className="w-full rounded-lg bg-black"
-          onTimeUpdate={(e) => setVideoTime(e.currentTarget.currentTime)}
-          onSeeked={(e) => setVideoTime(e.currentTarget.currentTime)}
-        />
+        <div className="flex flex-col gap-2" onKeyDown={(e) => handleVideoKey(e, videoRef.current)}>
+          <video
+            ref={videoRef}
+            src={jobFileUrl(jobId, "video", version)}
+            controls
+            preload="metadata"
+            className="w-full rounded-lg bg-black"
+            onTimeUpdate={(e) => setVideoTime(e.currentTarget.currentTime)}
+            onSeeked={(e) => setVideoTime(e.currentTarget.currentTime)}
+          />
+          <VideoControls videoRef={videoRef} />
+        </div>
         <div className="flex flex-col gap-2 text-sm">
           <p className="text-snow/70">
             Posisi video: <b className="font-mono text-snow">{formatTimecode(now)}</b>

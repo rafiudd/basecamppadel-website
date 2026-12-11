@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { formatDayMonth } from "@/lib/format";
 import { ratingChipClass, type AiMatchDetail, type AiMatchMoment } from "@/lib/basecampAi";
+import { VideoControls, handleVideoKey } from "./VideoControls";
 
 const TEAM_COLOR = { A: "#1B1650", B: "#FF5A3C" } as const;
 
@@ -41,7 +42,7 @@ function VideoPanel({
   };
 
   return (
-    <section aria-label="Video match" className="rounded-[20px] bg-indigo text-snow overflow-hidden">
+    <section aria-label="Video match" className="rounded-[20px] bg-indigo text-snow overflow-hidden" onKeyDown={(e) => handleVideoKey(e, videoRef.current)}>
       <div className="relative aspect-video bg-[#1F4A2E]">
         {activeVideoUrl ? (
           <video ref={videoRef} src={activeVideoUrl} controls playsInline className="absolute inset-0 w-full h-full object-contain bg-ink" />
@@ -63,6 +64,7 @@ function VideoPanel({
           Sedang diputar · {nowPlaying ? `${nowPlaying.time} ${nowPlaying.label}` : "Full match"}
         </div>
       </div>
+      {activeVideoUrl && <VideoControls videoRef={videoRef} className="px-5 pt-3" />}
 
       <div className="flex flex-wrap items-center gap-[18px] px-5 py-4">
         <div

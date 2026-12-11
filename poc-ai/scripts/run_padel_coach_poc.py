@@ -65,6 +65,9 @@ BALL_MASK_TOP_Y = 75       # ignore yellow blobs above this (ceiling, banners)
 BALL_SCALE = 1.0           # px distances / areas of the ball tracker scale with the court size
 BALL_Y_FLOOR = 222.0       # ball pixel y used for court projection is clamped to the far baseline
 FAR_IMGSZ = 512            # YOLO input size for the far-court crop (bigger crops at 1080p get more)
+# YOLO input size for the full-width near-court ROI. 448 was tuned for 854-wide video; a 1920-wide
+# frame squeezed into 448 shrinks near players ~4x and most samples lose one or both of them.
+NEAR_IMGSZ = 448
 DEVICE = "cpu"
 # Overlay sizes (fonts, lines, mini radar) are designed for an 854-wide frame and scaled from there;
 # the 2D radar video is always drawn at this size.
@@ -79,12 +82,14 @@ def apply_geometry(geom: dict, device: str) -> None:
     """Job mode: replace the C2 pixel constants with ones derived from this job's calibration."""
     global FAR_X0, FAR_Y0, FAR_X1, FAR_Y1, FAR_WIDTH_PX, NET_Y, NEAR_Y0, NEAR_MIN_FEET_Y, NEAR_MIN_H
     global FAR_MIN_H, FAR_MAX_H, FAR_MAX_Y2, FAR_FEET_FLOOR_Y, POLY_MARGIN_PX, BALL_MASK_TOP_Y
-    global BALL_SCALE, BALL_Y_FLOOR, DEVICE, FAR_IMGSZ
+    global BALL_SCALE, BALL_Y_FLOOR, DEVICE, FAR_IMGSZ, NEAR_IMGSZ
     FAR_X0, FAR_Y0, FAR_X1, FAR_Y1 = geom["far_crop"]
     FAR_WIDTH_PX = float(geom.get("far_width_px") or (350.0 * float(geom["scale_k"])))
     NET_Y = float(geom.get("net_y") or 267.0 * float(geom["scale_k"]))
     # 512 for the ~430 px crop at 480p (unchanged); a 1080p crop keeps more of its detail, up to 960
     FAR_IMGSZ = int(min(960, max(512, round(max(FAR_X1 - FAR_X0, FAR_Y1 - FAR_Y0) / 32) * 32)))
+    # Same downscale as the 480p tuning: 448 at 480p, ~576 at 720p, 896 at 1080p
+    NEAR_IMGSZ = int(min(960, max(448, round(448 * float(geom["scale_k"]) / 32) * 32)))
     NEAR_Y0 = int(geom["near_y0"])
     NEAR_MIN_H = float(geom["near_min_h"])
     FAR_MIN_H, FAR_MAX_H = float(geom["far_min_h"]), float(geom["far_max_h"])
@@ -168,7 +173,7 @@ def detect_two_stage_pose(
 ) -> list[dict]:
     """
     Two-Stage Multi-Scale Pose Extraction:
-    - Stage A: Near-court ROI (`frame[NEAR_Y0:obs_top_y, :]`, imgsz=448) -> high-speed near-team pose
+    - Stage A: Near-court ROI (`frame[NEAR_Y0:obs_top_y, :]`, imgsz=NEAR_IMGSZ) -> near-team pose
     - Stage B: Far-court 2x Zoom Crop (`frame[FAR_Y0:FAR_Y1, FAR_X0:FAR_X1]`, imgsz=FAR_IMGSZ) -> small far-court players
     Both stages enforce unclipped court bounds, visible polygon containment, and box/keypoint sanity
     so bystanders outside the glass walls or behind the far court are rejected.
@@ -179,7 +184,7 @@ def detect_two_stage_pose(
     far_raw_min_y = FAR_FEET_FLOOR_Y - 0.06 * FAR_WIDTH_PX
 
     # Stage A: Near-court players (feet_y >= NEAR_MIN_FEET_Y)
-    r_near = m_pose.predict(frame[NEAR_Y0:obs_top_y, :], imgsz=448, conf=0.26, device=DEVICE, verbose=False)[0]
+    r_near = m_pose.predict(frame[NEAR_Y0:obs_top_y, :], imgsz=NEAR_IMGSZ, conf=0.26, device=DEVICE, verbose=False)[0]
     if r_near.boxes is not None and len(r_near.boxes) > 0:
         boxes = r_near.boxes.xyxy.cpu().numpy()
         confs = r_near.boxes.conf.cpu().numpy()
@@ -721,7 +726,13 @@ def render_tracking_video(
     font = 0.36 * ds
     trail: deque[tuple[int, int, int]] = deque()
     trail_frames = int(0.9 * fps)
-    trail_gap = max(2, int(0.35 * fps))
+    # The trail only joins detections a few frames apart that move like a ball: 99% of real steps at
+    # 1080p are under 90 px/frame. The track cleaning stays looser (0.12 x width) so shot detection keeps
+    # the fast balls it was validated with; a long line over a missing stretch is what looked broken.
+    trail_gap = 3
+    from ball_tracknet import linkable  # same top-edge rule as the track cleaning
+
+    max_step_px = 0.07 * w
     pip_w, pip_h = px(84), px(156)
     pip_x, pip_y = w - pip_w - px(14), px(48)
     last_ball: tuple[int, float, float] | None = None
@@ -768,7 +779,9 @@ def render_tracking_video(
             trail.popleft()
         pts = list(trail)
         for k in range(1, len(pts)):
-            if pts[k][0] - pts[k - 1][0] <= trail_gap:
+            gap = pts[k][0] - pts[k - 1][0]
+            # never draw a line across the frame between two different tracks
+            if gap <= trail_gap and linkable(pts[k - 1][1:], pts[k][1:], gap, max_step_px, h):
                 thick = max(1, int(k / len(pts) * 4 * ds))
                 cv2.line(vis, pts[k - 1][1:], pts[k][1:], (0, 215, 255), thick, cv2.LINE_AA)
         ball = last_ball[1:] if last_ball is not None and f - last_ball[0] <= ball_hold_frames else None
@@ -889,7 +902,13 @@ def main(job_dir: str | None = None):
         else:
             print("Bola: TrackNetV3 (pra-proses semua frame) ...", flush=True)
             ball_res = ball_tracknet.track_ball(full_video, device=device, progress_range=(0.0, 45.0))
-            ball_by_frame = ball_tracknet.clean_track(ball_res["frames"], max_jump_px=0.12 * ball_res["width"])
+            ball_by_frame = ball_tracknet.clean_track(
+                ball_res["frames"],
+                max_jump_px=0.12 * ball_res["width"],
+                frame_h=ball_res["height"],
+                court_poly=poly,
+                side_margin_px=0.15 * FAR_WIDTH_PX,
+            )
             n_all = len(ball_res["frames"])
             print(
                 f"Bola TrackNet: {len(ball_by_frame)}/{n_all} frame ({len(ball_by_frame) / max(1, n_all):.0%}) "

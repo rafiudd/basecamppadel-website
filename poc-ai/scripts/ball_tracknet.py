@@ -223,9 +223,87 @@ def track_ball(
     }
 
 
-def clean_track(frames: list[list], max_jump_px: float, window: int = 2) -> dict[int, tuple[float, float, float]]:
+TOP_EDGE_FRAC = 0.12  # a ball this close to the top of the frame is a lob leaving (or entering) the view
+
+
+def linkable(
+    a: tuple[float, float], b: tuple[float, float], gap: int, max_jump_px: float, frame_h: float | None = None
+) -> bool:
+    """Can the ball seen at `a` be the same ball `gap` frames later at `b`? Within `max_jump_px` per
+    frame, and not out of the top of the frame and back in the middle: a lob that leaves the view
+    comes down slowly and is seen near the top again, so after a gap a detection mid-frame is another
+    object (a glass reflection, a light) that TrackNet picked while the ball was out of view."""
+    if np.hypot(b[0] - a[0], b[1] - a[1]) > max_jump_px * gap:
+        return False
+    if frame_h and gap >= 2:
+        edge = TOP_EDGE_FRAC * frame_h
+        if min(a[1], b[1]) <= edge and abs(a[1] - b[1]) > 2 * edge:
+            return False
+    return True
+
+
+def _best_chains(
+    hits: dict[int, tuple[float, float, float]], max_jump_px: float, max_gap: int, frame_h: float | None = None
+) -> list[list[int]]:
+    """Frames on the most plausible ball path. Each frame holds only the largest blob, so when a second
+    object competes (a ball resting by the net, a light) the pick flips between the two and both pass
+    the neighbour test: ball, ball, object, object, ball, object, ball. Inside every run of detections
+    (no gap over `max_gap` frames) this keeps the longest chain whose steps stay within `max_jump_px`
+    per frame and drops whatever competes with it in that time span; chains outside it are tried next.
+    Returns the chains, each a list of frames in order."""
+    chains: list[list[int]] = []
+    comps: list[list[int]] = []
+    for f in sorted(hits):
+        if comps and f - comps[-1][-1] <= max_gap:
+            comps[-1].append(f)
+        else:
+            comps.append([f])
+    for remaining in comps:
+        while len(remaining) >= 2:
+            score = [1] * len(remaining)
+            parent = [-1] * len(remaining)
+            for j, fj in enumerate(remaining):
+                xj, yj = hits[fj][0], hits[fj][1]
+                i = j - 1
+                # nearest predecessor first, so a run of consecutive frames wins ties over a skip
+                while i >= 0 and fj - remaining[i] <= max_gap:
+                    fi = remaining[i]
+                    if score[i] + 1 > score[j] and linkable(hits[fi], (xj, yj), fj - fi, max_jump_px, frame_h):
+                        score[j], parent[j] = score[i] + 1, i
+                    i -= 1
+            end = max(range(len(remaining)), key=lambda k: score[k])
+            if score[end] < 2:
+                break
+            path = []
+            k = end
+            while k != -1:
+                path.append(remaining[k])
+                k = parent[k]
+            lo, hi = path[-1], path[0]
+            chains.append(path[::-1])
+            remaining = [f for f in remaining if f < lo or f > hi]
+    return chains
+
+
+SIDE_CHAIN_MAX = 15  # chains up to this many frames are dropped when all of them sit beside the court
+
+
+def clean_track(
+    frames: list[list],
+    max_jump_px: float,
+    window: int = 2,
+    frame_h: float | None = None,
+    court_poly: np.ndarray | None = None,
+    side_margin_px: float = 0.0,
+) -> dict[int, tuple[float, float, float]]:
     """Frame -> (x, y, conf), keeping only detections that have another one within `window` frames
-    and `max_jump_px` pixels: a flying ball shows up in a run of frames, a stray blob doesn't."""
+    and `max_jump_px` pixels (a flying ball shows up in a run of frames, a stray blob doesn't), and
+    only those on the most plausible path where two objects take turns being detected.
+
+    With `court_poly` (the visible court floor in pixels) a short chain lying wholly beside the court,
+    more than `side_margin_px` outside the floor and below its far baseline, is dropped: that is the
+    ball's reflection in the side glass. A real ball off the side glass is kept, because its chain
+    runs on into the court."""
     hits = {f: (x, y, c) for f, _sec, x, y, c in frames if x is not None}
     kept = {}
     for f, (x, y, c) in hits.items():
@@ -233,7 +311,18 @@ def clean_track(frames: list[list], max_jump_px: float, window: int = 2) -> dict
             if nb != f and nb in hits and np.hypot(hits[nb][0] - x, hits[nb][1] - y) <= max_jump_px * abs(nb - f):
                 kept[f] = (x, y, c)
                 break
-    return kept
+    chains = _best_chains(kept, max_jump_px, max_gap=3 * window, frame_h=frame_h)
+    if court_poly is not None:
+        poly = np.asarray(court_poly, dtype=np.float32).reshape(-1, 1, 2)
+        far_y = float(poly[:, 0, 1].min())
+
+        def beside(f: int) -> bool:
+            x, y = kept[f][0], kept[f][1]
+            return y > far_y and cv2.pointPolygonTest(poly, (float(x), float(y)), True) < -side_margin_px
+
+        chains = [ch for ch in chains if len(ch) > SIDE_CHAIN_MAX or not all(beside(f) for f in ch)]
+    on_path = {f for ch in chains for f in ch}
+    return {f: v for f, v in kept.items() if f in on_path}
 
 
 def tracknet_available(path: Path = TRACKNET_PATH) -> bool:

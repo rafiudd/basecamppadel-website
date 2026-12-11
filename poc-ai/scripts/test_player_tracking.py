@@ -59,6 +59,18 @@ class TestPlayerTrackingLogic(unittest.TestCase):
         self.assertLessEqual(tracker.POLY_MARGIN_PX, 10.0)
         self.assertGreaterEqual(tracker.NEAR_MIN_FEET_Y, 267.0 - 0.008 * 350.0 - 1e-6)
         self.assertLessEqual(tracker.FAR_MAX_Y2, 267.0 + 0.008 * 350.0 + 1e-6)
+        self.assertEqual(tracker.NEAR_IMGSZ, 448)
+
+    def test_near_imgsz_scales_with_resolution(self):
+        # 1080p calibration (scale_k ~1.97): near players were lost when the 1920-wide ROI ran at 448
+        geom_1080 = {
+            "far_crop": [521, 151, 1379, 538], "far_width_px": 689.3, "net_y": 513.3, "scale_k": 1.9694,
+            "near_y0": 106, "near_min_feet_y": 507.8, "near_min_h": 108.2, "far_min_h": 66.9,
+            "far_max_h": 220.6, "far_max_y2": 518.8, "far_feet_floor_y": 316.0, "poly_margin_px": 19.7,
+            "ball_mask_top_y": 148, "ball_y_floor": 316.0,
+        }
+        tracker.apply_geometry(geom_1080, "cpu")
+        self.assertEqual(tracker.NEAR_IMGSZ, 896)
 
     def test_out_of_frame_does_not_snap_to_edge_bystander(self):
         stab = tracker.FourSlotStabilizer()

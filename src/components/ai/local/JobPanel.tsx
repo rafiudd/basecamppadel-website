@@ -206,11 +206,13 @@ export function JobPanel({
   }, [jobId]);
 
   const running = isJobRunning(detail?.status ?? null);
+  // A match re-processed on its own runs in its child job, not in this one: keep polling for its badge
+  const childRunning = (detail?.children ?? []).some((c) => isJobRunning(c.status));
   useEffect(() => {
-    if (!running) return;
+    if (!running && !childRunning) return;
     const t = setInterval(() => void load(), 2000);
     return () => clearInterval(t);
-  }, [running, load]);
+  }, [running, childRunning, load]);
 
   // Full live: fetch the scan once it exists, and again after a rescan finishes
   const scanKey = detail?.hasScan ? (detail.status?.step === "scan" ? `scan:${detail.status.finishedAt}` : "scan") : null;
@@ -246,6 +248,9 @@ export function JobPanel({
 
   const run = (step: JobStep, extra?: { resolution: number }) =>
     act(() => studioApi(`/api/ai-local/jobs/${encodeURIComponent(jobId)}/run`, { method: "POST", body: { step, ...extra } }));
+  /** Re-runs only the AI step of one cut match (its clip and calibration are kept). */
+  const reanalyzeMatch = (childId: string) =>
+    act(() => studioApi(`/api/ai-local/jobs/${encodeURIComponent(childId)}/run`, { method: "POST", body: { step: "analyze" } }));
 
   if (!detail) {
     return <p className="text-snow/60">{error ?? "Memuat job…"}</p>;
@@ -532,9 +537,22 @@ export function JobPanel({
                               {c.status.summary.shots} pukulan · {c.status.summary.rallies ?? 0} rally · skor {c.status.summary.score}
                             </span>
                           )}
-                          <button type="button" className="btn !py-1 ml-auto" onClick={() => onOpenJob(c.id)}>
-                            Buka job match
-                          </button>
+                          <span className="ml-auto flex gap-2">
+                            {(c.hasResult || c.status?.state === "error" || c.status?.state === "cancelled") && (
+                              <button
+                                type="button"
+                                className="btn !py-1"
+                                disabled={busy || running || childRunning}
+                                title="Jalankan ulang proses AI match ini (potongan & kalibrasi tetap)"
+                                onClick={() => void reanalyzeMatch(c.id)}
+                              >
+                                Proses ulang
+                              </button>
+                            )}
+                            <button type="button" className="btn !py-1" onClick={() => onOpenJob(c.id)}>
+                              Buka job match
+                            </button>
+                          </span>
                         </div>
                         {c.status?.state === "error" && c.status.error && <p className="text-sm text-coral-soft">Gagal: {c.status.error}</p>}
                         {c.hasResult && <QualityWarnings warnings={c.status?.summary?.warnings} />}
@@ -551,9 +569,9 @@ export function JobPanel({
                     );
                   })}
                 </ul>
-                {!running && children.some((c) => !c.hasResult) && (
+                {!running && (
                   <div>
-                    <button type="button" className="btn" disabled={busy} onClick={() => run("matches")}>
+                    <button type="button" className="btn" disabled={busy || childRunning} onClick={() => run("matches")}>
                       Proses ulang semua match
                     </button>
                   </div>
