@@ -272,9 +272,9 @@ export function MatchView({ match, profileHref }: { match: AiMatchDetail; profil
                   className={`flex flex-col w-full p-2.5 rounded-[14px] text-ink cursor-pointer border ${on ? "bg-[#FFF4D1] border-volt" : "bg-transparent border-transparent hover:bg-ink/3"}`}
                 >
                   <span className="flex items-center justify-between w-full gap-2">
-                    <span className="inline-flex items-center h-[30px] px-2.5 rounded-full text-sm font-bold bg-indigo text-snow">▶ {s.a}</span>
-                    <span className="text-sm text-ink/80">{s.label}</span>
-                    <span className="inline-flex items-center h-[30px] px-2.5 rounded-full text-sm font-bold bg-coral text-ink">▶ {s.b}</span>
+                    <span className="flex-none inline-flex items-center gap-1 h-[30px] px-2.5 rounded-full text-sm font-bold whitespace-nowrap bg-indigo text-snow">▶ {s.a}</span>
+                    <span className="flex-1 min-w-0 text-center text-sm text-ink/80">{s.label}</span>
+                    <span className="flex-none inline-flex items-center gap-1 h-[30px] px-2.5 rounded-full text-sm font-bold whitespace-nowrap bg-coral text-ink">▶ {s.b}</span>
                   </span>
                   <span className="flex gap-1 w-full mt-2">
                     <span className="h-[5px] rounded-sm bg-indigo" style={{ flex: Math.max(s.a, 0.001) }} />
