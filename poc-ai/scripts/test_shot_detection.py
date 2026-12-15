@@ -71,5 +71,63 @@ class PoseFeatsTest(unittest.TestCase):
         self.assertIsNone(sd._pose_feats([], 10, facing=1))
 
 
+class PointOutcomeEngineTest(unittest.TestCase):
+    def test_net_error_awards_point_to_opponent_as_unforced_error(self):
+        import point_outcome as po
+
+        shots = [
+            {"team": "A", "slot": 0, "sec": 10.0, "teknik": "Servis", "ball_speed_mps": 8.0, "player_court_m": [7.2, 17.0]},
+            {"team": "B", "slot": 2, "sec": 11.4, "teknik": "Return servis", "ball_speed_mps": 8.2, "player_court_m": [2.8, 3.0]},
+            {"team": "A", "slot": 1, "sec": 12.7, "teknik": "Smash datar", "ball_speed_mps": 13.5, "player_court_m": [6.5, 13.2]},
+        ]
+        # Ball stopped right at the net on Team A's own side (y = 10.4 m) -> smash hit the net!
+        recs = [{"sec": 13.0, "ball_m": [6.1, 10.4], "players": [None, None, {"court_m": [2.8, 3.5]}, {"court_m": [7.5, 3.8]}]}]
+        out = po.evaluate_rally_point_outcome(shots, recs, rally_end_sec=13.2, terminal_ball_m=[6.1, 10.4])
+        self.assertEqual(out["winner_team"], "B")
+        self.assertEqual(out["outcome_type"], "unforced_error")
+        self.assertEqual(out["decisive_slot"], 1)
+        self.assertFalse(shots[-1]["is_winner"])
+
+    def test_clean_smash_away_from_opponents_is_winner(self):
+        import point_outcome as po
+
+        shots = [
+            {"team": "A", "slot": 0, "sec": 10.0, "teknik": "Servis", "ball_speed_mps": 8.0, "player_court_m": [7.2, 17.0]},
+            {"team": "B", "slot": 2, "sec": 11.5, "teknik": "Lob", "ball_speed_mps": 6.5, "player_court_m": [2.5, 2.5]},
+            {"team": "A", "slot": 0, "sec": 13.4, "teknik": "Smash datar", "ball_speed_mps": 14.0, "player_court_m": [3.2, 13.0]},
+        ]
+        # Ball landed deep in open court far from B1/B2
+        recs = [{"sec": 13.9, "ball_m": [9.2, 2.0], "players": [None, None, {"court_m": [2.2, 3.2]}, {"court_m": [6.1, 3.8]}]}]
+        out = po.evaluate_rally_point_outcome(shots, recs, rally_end_sec=14.1, terminal_ball_m=[9.2, 2.0])
+        self.assertEqual(out["winner_team"], "A")
+        self.assertEqual(out["outcome_type"], "winner")
+        self.assertEqual(out["decisive_slot"], 0)
+        self.assertTrue(shots[-1]["is_winner"])
+        self.assertIn("A", out["smash_teams"])
+
+    def test_americano_4point_service_smoothing_and_kde_heatmap(self):
+        import point_outcome as po
+
+        # 8 points where point #2 had a low-confidence noisy flip to B
+        raw = [
+            ("A", "kanan", 0.8),
+            ("B", "kiri", 0.2),
+            ("A", "kanan", 0.7),
+            ("A", "kiri", 0.75),
+            ("B", "kanan", 0.8),
+            ("B", "kiri", 0.7),
+            ("B", "kanan", 0.6),
+            ("B", "kiri", 0.85),
+        ]
+        smoothed = po.smooth_americano_servers(raw)
+        self.assertEqual(smoothed, ["A", "A", "A", "A", "B", "B", "B", "B"])
+
+        grid, spots = po.build_player_kde_heatmap([[2.5, 13.0], [2.6, 13.2], [2.4, 17.8]], slot=0)
+        self.assertEqual(len(grid), 48)
+        self.assertEqual(len(grid[0]), 24)
+        self.assertGreater(len(spots), 0)
+        self.assertEqual(max(max(r) for r in grid), 100)
+
+
 if __name__ == "__main__":
     unittest.main()

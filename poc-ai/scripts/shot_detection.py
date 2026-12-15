@@ -40,6 +40,7 @@ from typing import Callable
 import numpy as np
 
 from job_common import fmt_mmss
+from point_outcome import evaluate_rally_point_outcome, infer_rally_server, smooth_americano_servers
 
 # Speeds and sizes below in "px" are pixels of an 854-wide frame (the 480p the rules were tuned on);
 # detect() rescales them to the real frame width, so a 1080p analysis uses the same rules.
@@ -512,8 +513,10 @@ def detect(
                 team = "B" if team == "A" else "A"
                 seq.append(inferred(team, prev["frame"] + int(round(k * (h["frame"] - prev["frame"]) / n))))
             seq.append(h)
-        # ... and after the last seen hit while the ball keeps flying
-        for _ in range(max(0, int((f1 - seq[-1]["frame"]) / interval) - 1)):
+        # ... and after the last seen hit: only infer 1 extra return if the ball kept flying for a
+        # long stretch (>= 2.2 intervals) with multiple post-hit flying runs, never padding out-balls.
+        post_runs = [t for t in g if t[0] > seq[-1]["frame"] + int(0.45 * fps)]
+        if len(post_runs) >= 2 and (f1 - seq[-1]["frame"]) >= 1.85 * interval:
             seq.append(inferred("B" if team_of(seq[-1]) == "A" else "A", seq[-1]["frame"] + int(interval)))
         if len(seq) < MIN_SHOTS_PER_RALLY:
             continue
@@ -531,6 +534,12 @@ def detect(
         debug["posed_hits"] = len(posed)
         debug["posed_with_pose"] = sum(1 for smp in samples if smp)
 
+    def court_xy(x: float, y: float) -> list[float]:
+        yy = min(max(y, far_row(x)), float(img_h))
+        v = H_i2c @ np.array([x, yy, 1.0])
+        return [round(float(v[0] / v[2]), 2), round(float(v[1] / v[2]), 2)]
+
+    raw_servers: list[tuple[str, str, float]] = []
     for seq, f1, rally_bounces in plans:
         rally_id = len(rallies) + 1
         rally_shots: list[dict] = []
@@ -564,20 +573,41 @@ def detect(
             shots.append(shot)
 
         last_s = rally_shots[-1]
-        if last_s["teknik_guess"] in ("Smash datar", "Smash x3 / x4", "Víbora", "Bandeja", "Volley FH", "Volley BH", "Chiquita", "Passing shot") or last_s["ball_speed_mps"] >= 14:
-            last_s["is_winner"] = True
-        winner_team = last_s["team"] if last_s["is_winner"] else ("B" if last_s["team"] == "A" else "A")
         start = seq[0]["frame"]
+        start_sec = round(start / fps, 2)
+        end_sec = round(f1 / fps, 2)
+        term_ball = court_xy(*ball[f1]) if (f1 in ball and end_sec > float(last_s["sec"]) + 0.22) else None
+        outcome = evaluate_rally_point_outcome(rally_shots, records, end_sec, terminal_ball_m=term_ball)
+        srv_team, srv_side, srv_conf = infer_rally_server(records, start_sec, rally_shots[0])
+        raw_servers.append((srv_team, srv_side, srv_conf))
+
         rallies.append({
             "rally_id": rally_id,
-            "start_sec": round(start / fps, 2),
-            "end_sec": round(f1 / fps, 2),
+            "start_sec": start_sec,
+            "end_sec": end_sec,
             "duration_sec": round((f1 - start) / fps, 2),
             "shot_count": len(rally_shots),
-            "winner_team": winner_team,
+            "winner_team": outcome["winner_team"],
+            "outcome_type": outcome["outcome_type"],
+            "decisive_slot": outcome["decisive_slot"],
+            "decisive_team": outcome["decisive_team"],
+            "outcome_reason": outcome["reason"],
+            "server_team": srv_team,
+            "serve_side": srv_side,
+            "had_smash_a": "A" in outcome["smash_teams"],
+            "had_smash_b": "B" in outcome["smash_teams"],
+            "had_lob_a": "A" in outcome["lob_teams"],
+            "had_lob_b": "B" in outcome["lob_teams"],
+            "effective_lob_a": "A" in outcome["effective_lob_teams"],
+            "effective_lob_b": "B" in outcome["effective_lob_teams"],
             "last_shot_teknik": last_s["teknik"],
             "last_shot_slot": last_s["slot"],
         })
+
+    smoothed_servers = smooth_americano_servers(raw_servers)
+    for r, st in zip(rallies, smoothed_servers):
+        r["server_team"] = st
+
     debug["hits_in_rallies"] = len(shots)
     return shots, rallies, debug
 

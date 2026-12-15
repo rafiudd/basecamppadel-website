@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatDayMonth } from "@/lib/format";
 import { ratingChipClass, type AiCourtArea, type AiPlayerStats } from "@/lib/basecampAi";
+import { CourtHeatmapCanvas, HeatmapActivityLegend } from "@/components/ai/CourtHeatmapCanvas";
 
 const card = "rounded-[20px] bg-white border border-ink/8 p-5 md:p-6 flex flex-col gap-5 text-ink";
 const subTitle = "m-0 text-input font-bold";
@@ -28,47 +29,34 @@ function MaybeLink({ href, className, children }: { href?: string; className: st
 
 function CourtHeatmap({ area }: { area: AiCourtArea }) {
   return (
-    <div className="flex gap-4 items-center">
-      <div aria-hidden className="relative w-[120px] h-[200px] flex-none rounded-lg bg-[#2D5BD7] border-[3px] border-ink overflow-hidden">
-        {area.spots.map((s, i) => {
-          const size = 48 + s.weight * 40;
-          return (
-            <span
-              key={i}
-              className="absolute rounded-full"
-              style={{
-                left: `${s.x}%`,
-                top: `${s.y}%`,
-                width: size,
-                height: size,
-                margin: -size / 2,
-                background:
-                  s.weight >= 0.6
-                    ? "radial-gradient(circle, rgba(255,90,60,0.95), rgba(255,212,59,0.6) 40%, rgba(255,212,59,0) 72%)"
-                    : "radial-gradient(circle, rgba(255,212,59,0.85), rgba(255,212,59,0) 70%)",
-              }}
-            />
-          );
-        })}
-        <span className="absolute inset-x-0 top-1/2 h-[3px] -mt-px bg-snow" />
-        <span className="absolute inset-x-0 top-[15%] h-0.5 bg-snow/80" />
-        <span className="absolute inset-x-0 top-[85%] h-0.5 bg-snow/80" />
-        <span className="absolute left-1/2 top-[15%] bottom-[15%] w-0.5 bg-snow/80" />
+    <div className="rounded-2xl bg-[#16181C] text-snow p-4 flex flex-col gap-3">
+      <div className="flex gap-4 items-center">
+        <div className="flex-none">
+          <CourtHeatmapCanvas
+            grid={area.grid}
+            spots={area.spots}
+            width={116}
+            height={232}
+            ariaLabel={area.playerName ? `Heatmap lapangan ${area.playerName}` : "Heatmap area main favorit"}
+            className="rounded-[2px] shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
+          />
+        </div>
+        <ul className="list-none m-0 p-0 flex flex-col gap-2.5 text-sm leading-prose text-[#D1D5DB]">
+          {area.insights.map((it) => (
+            <li key={it.text}>
+              <b className="text-[#22C55E]">{it.value}</b> {it.text}
+            </li>
+          ))}
+        </ul>
       </div>
-      <ul className="list-none m-0 p-0 flex flex-col gap-2.5 text-sm leading-prose text-ink/80">
-        {area.insights.map((it) => (
-          <li key={it.text}>
-            <b className="text-ink">{it.value}</b> {it.text}
-          </li>
-        ))}
-      </ul>
+      <HeatmapActivityLegend compact />
     </div>
   );
 }
 
 /**
- * "Statistik AI" from the v3 profile design: form strip, shot mix, court heatmap, best clips.
- * `stats` null = nothing recorded yet → an empty state that explains how to get recorded.
+ * "Statistik AI" on player profile: form strip, point efficiency breakdown, `2.webp`-style court
+ * heatmap, and best point clips.
  */
 export function AiStatsCard({ stats }: { stats: AiPlayerStats | null }) {
   if (!stats || stats.matchCount === 0) {
@@ -78,7 +66,7 @@ export function AiStatsCard({ stats }: { stats: AiPlayerStats | null }) {
         <div className="px-5 py-6 rounded-card border border-dashed border-ink/15 flex flex-col items-start gap-2">
           <div className="font-display font-bold text-lg">Belum ada match yang terekam</div>
           <p className="m-0 text-sm text-ink/65 leading-prose max-w-[520px]">
-            Main di court partner Basecamp AI. Setelah match-nya dianalisis, rating, gaya pukulan, area main, dan klip terbaikmu muncul di sini.
+            Main di court partner Basecamp AI. Setelah match-nya dianalisis, rating, efisiensi poin, heatmap lapangan, dan klip terbaikmu muncul di sini.
           </p>
           <Link href="/agenda" className="mt-1 text-sm font-semibold text-ink">
             Cari jadwal main →
@@ -88,7 +76,19 @@ export function AiStatsCard({ stats }: { stats: AiPlayerStats | null }) {
     );
   }
 
-  const maxShots = Math.max(1, ...stats.shots.map((s) => s.count));
+  const efficiencyRows =
+    stats.pointEfficiency && stats.pointEfficiency.length > 0
+      ? stats.pointEfficiency
+      : stats.shots.map((s) => {
+          const maxShots = Math.max(1, ...stats.shots.map((x) => x.count));
+          return {
+            label: s.label,
+            value: s.displayValue ?? String(s.count),
+            pct: s.displayValue ? Math.min(100, s.count) : Math.round((s.count / maxShots) * 100),
+          };
+        });
+
+  const isPointBased = Boolean(stats.pointEfficiency?.length) || stats.shots.some((s) => Boolean(s.displayValue));
 
   return (
     <section aria-label="Statistik AI" className={card}>
@@ -119,22 +119,30 @@ export function AiStatsCard({ stats }: { stats: AiPlayerStats | null }) {
         </div>
       )}
 
-      {(stats.shots.length > 0 || stats.area) && (
+      {(efficiencyRows.length > 0 || stats.area) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {stats.shots.length > 0 && (
+          {efficiencyRows.length > 0 && (
             <div className="flex flex-col gap-3">
-              <h3 className={subTitle}>Gaya pukulan · {stats.shotsOverMatches} match terakhir</h3>
-              {stats.shots.map((s) => (
-                <div key={s.label}>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-ink/80">{s.label}</span>
-                    <b>{s.count}</b>
+              <h3 className={subTitle}>
+                {isPointBased ? "Efisiensi poin" : "Gaya pukulan"} · {stats.shotsOverMatches} match terakhir
+              </h3>
+              {efficiencyRows.map((row) => {
+                const isError = row.label.toLowerCase().includes("error");
+                return (
+                  <div key={row.label}>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-ink/80">{row.label}</span>
+                      <b>{row.value}</b>
+                    </div>
+                    <div className="h-2 mt-1.5 rounded-full bg-[#F1ECE3] overflow-hidden">
+                      <div
+                        className={`h-2 rounded-full ${isError ? "bg-coral" : "bg-[#1DB954]"}`}
+                        style={{ width: `${Math.max(4, Math.min(100, row.pct))}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-2 mt-1.5 rounded bg-[#F1ECE3]">
-                    <div className="h-2 rounded bg-indigo" style={{ width: `${Math.round((s.count / maxShots) * 100)}%` }} />
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
           {stats.area && (
@@ -149,10 +157,10 @@ export function AiStatsCard({ stats }: { stats: AiPlayerStats | null }) {
       {stats.clips.length > 0 && (
         <div>
           <div className="flex items-center justify-between gap-3">
-            <h3 className={subTitle}>Klip terbaik</h3>
+            <h3 className={subTitle}>Klip poin terbaik</h3>
             {stats.clipsHref && (
               <Link href={stats.clipsHref} className="text-sm font-semibold">
-                Lihat semua {stats.totalClips} klip →
+                Lihat semua {stats.totalClips} poin →
               </Link>
             )}
           </div>

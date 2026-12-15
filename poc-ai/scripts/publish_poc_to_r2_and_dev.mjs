@@ -237,6 +237,9 @@ async function main() {
           players: sessionMatch.players,
           compare: sessionMatch.compare,
           stats: matchDetail.stats,
+          summary_totals: matchDetail.summaryTotals ?? null,
+          team_heatmaps: matchDetail.teamHeatmaps ?? null,
+          score_info: payload.score ?? null,
           moments: matchDetail.moments,
           featured_me: matchDetail.me,
           gemini_analysis: payload.geminiAnalysis,
@@ -266,6 +269,7 @@ async function main() {
           })),
           shots_over_matches: payload.uiContract.playerStats.shotsOverMatches,
           shots: payload.uiContract.playerStats.shots,
+          point_efficiency: payload.uiContract.playerStats.pointEfficiency ?? null,
           area: payload.uiContract.playerStats.area,
           clips: payload.uiContract.playerStats.clips.map((c) => ({
             ...c,

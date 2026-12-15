@@ -15,14 +15,24 @@ export type AiFormEntry = {
   href?: string;
 };
 
-/** Shot counts over the player's last matches ("Gaya pukulan"). */
-export type AiShotCount = { label: string; count: number };
+/** Point efficiency or shot figures over the player's last matches. */
+export type AiShotCount = { label: string; count: number; displayValue?: string };
+
+export type AiPointEfficiencyItem = {
+  label: string;
+  value: string;
+  /** 0–100 bar width share. */
+  pct: number;
+};
 
 /** Heat spot on a vertical court: x/y in % (0,0 = top-left of the far side; the player is the bottom half). */
 export type AiHeatSpot = { x: number; y: number; /** 0–1 */ weight: number };
 
 export type AiCourtArea = {
   spots: AiHeatSpot[];
+  /** Optional smooth 2D Gaussian KDE density matrix (rows x cols, integers 0..100) for `2.webp` court canvas. */
+  grid?: number[][];
+  playerName?: string;
   /** Plain-language takeaways under the heatmap, each with a highlighted figure: { value: "62%", text: "waktu di area belakang kanan" }. */
   insights: { value: string; text: string }[];
 };
@@ -42,9 +52,11 @@ export type AiPlayerStats = {
   /** How many of the player's matches were recorded and analysed. */
   matchCount: number;
   form: AiFormEntry[];
-  /** How many matches the shot counts cover (the design says "5 match terakhir"). */
+  /** How many matches the efficiency / shot counts cover. */
   shotsOverMatches: number;
   shots: AiShotCount[];
+  /** Point-based efficiency metrics replacing legacy per-technique counts. */
+  pointEfficiency?: AiPointEfficiencyItem[];
   area: AiCourtArea | null;
   clips: AiClip[];
   totalClips: number;
@@ -79,6 +91,8 @@ export type AiSessionPlayer = {
   tag?: string | null;
   shots: number;
   winners: number;
+  unforcedErrors?: number;
+  shotAccuracyPct?: number;
   /** Metres run in the match. */
   distanceM: number;
   /** A preview of their moments; the rest are counted in totalClips. */
@@ -116,11 +130,54 @@ export async function getAiEventSession(eventId: string): Promise<AiEventSession
 
 // ---------------------------------------------------------------- one match (/match/[id])
 
-/** A tappable team figure: the moments with the same `statKey` are its clips. */
-export type AiMatchStat = { key: string; label: string; a: number; b: number };
+/** A team comparison row (`1.webp` Match Summary bar). When `filterable` is true, tapping filters moments. */
+export type AiMatchStat = {
+  key: string;
+  label: string;
+  a: number;
+  b: number;
+  displayA?: string;
+  displayB?: string;
+  /** True for metrics like Unforced Errors where the smaller number is the better side. */
+  lowerIsBetter?: boolean;
+  /** Whether clicking this bar filters the `Momen` clips below the video. */
+  filterable?: boolean;
+};
+
+export type AiMatchSummaryTotals = {
+  durationLabel: string;
+  longestRallyShots: number;
+  avgRallyShots: number;
+  totalShots: number;
+  pointsPlayed: number;
+  pointsA?: number;
+  pointsB?: number;
+  scoreMode?: "americano" | "sets";
+  scoreSource?: "resmi" | "scoreboard" | "americano_ai" | string;
+  overlayStatus?: string;
+};
+
+export type AiPlayerHeatmap = {
+  id: string;
+  name: string;
+  shortName?: string;
+  team: "A" | "B";
+  position: "kiri" | "kanan";
+  /** 2D Gaussian KDE matrix (rows x cols, integers 0..100) over the full vertical court. */
+  grid?: number[][];
+  spots: AiHeatSpot[];
+  netPct?: number;
+  distanceM?: number;
+  winners?: number;
+  unforcedErrors?: number;
+};
 
 export type AiMatchMoment = {
   id: string;
+  /** 1-based point index in the match. */
+  pointNumber?: number;
+  /** Running score after this point ("4–2"). */
+  scoreAfter?: string;
   /** "03:12" into the match. */
   time: string;
   /** Seconds into the video, to seek the player. */
@@ -129,9 +186,14 @@ export type AiMatchMoment = {
   /** Player name, "Tim A", or "Semua". */
   who: string;
   team: "A" | "B";
+  outcomeType?: "winner" | "unforced_error";
+  shotCount?: number;
   statKey: string;
+  /** All summary stat bar keys that include this point moment. */
+  statKeys?: string[];
   /** Shown before a stat filter is picked ("Momen penting"). */
   key: boolean;
+  thumbnailUrl?: string | null;
 };
 
 /** The signed-in player's own read-out ("Rating kamu"). */
@@ -143,6 +205,8 @@ export type AiMatchMe = {
   distanceM: number;
   netPct: number;
   winners: number;
+  unforcedErrors?: number;
+  shotAccuracyPct?: number;
   /** AI draft or the coach's final note. */
   note: string;
   noteByCoach: boolean;
@@ -158,12 +222,16 @@ export type AiMatchDetail = {
   timeRange: string;
   teamA: string[];
   teamB: string[];
-  /** Games per set; the winning set is highlighted. */
+  /** Points (Americano) or Games per set; the winning side is highlighted. */
   sets: { a: number; b: number }[];
   videoUrl: string | null;
   /** Optional synchronized 2D tactical court radar video for the "Peta 2D" toggle. */
   video2dUrl?: string | null;
   stats: AiMatchStat[];
+  /** Bottom 2x2 rally & point totals + duration header from `docs/AI_SUM/1.webp`. */
+  summaryTotals?: AiMatchSummaryTotals | null;
+  /** Side-by-side partner court heatmaps per team from `docs/AI_SUM/2.webp`. */
+  teamHeatmaps?: { A: AiPlayerHeatmap[]; B: AiPlayerHeatmap[] } | null;
   moments: AiMatchMoment[];
   /** Null for visitors and players who haven't claimed themselves in this match. */
   me: AiMatchMe | null;

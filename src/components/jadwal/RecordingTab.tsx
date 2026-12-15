@@ -81,8 +81,11 @@ function PlayerPreview({ player, price, waHref }: { player: AiSessionPlayer | nu
       </div>
       <div className="grid grid-cols-3 gap-2 text-xs text-ink/65">
         {[
-          ["Pukulan", player.shots],
-          ["Winner", player.winners],
+          ["Winners", player.winners],
+          [
+            player.shotAccuracyPct !== undefined ? "Accuracy" : "Pukulan",
+            player.shotAccuracyPct !== undefined ? `${player.shotAccuracyPct}%` : player.shots,
+          ],
           ["Lari", `${player.distanceM} m`],
         ].map(([label, v]) => (
           <div key={label} className="p-2.5 rounded-[10px] bg-white border border-[#ECE6DC]">
@@ -187,33 +190,39 @@ export function RecordingTab({ session, whatsappUrl }: { session: AiEventSession
         </section>
 
         <aside className="flex-[1_1_320px] min-w-0 md:max-w-[400px] flex flex-col gap-4">
-          <div className="rounded-[20px] bg-white border border-[#ECE6DC] p-5 flex flex-col gap-3.5">
-            <div className="text-xs font-bold tracking-[0.12em] text-ink/65">SKOR {gameLabel}</div>
+          <div className="rounded-[20px] bg-[#131519] text-snow border border-white/8 p-5 flex flex-col gap-3.5">
+            <div className="text-xs font-bold tracking-[0.12em] text-[#9CA3AF]">FULL TIME · {gameLabel}</div>
             <div className="flex items-center justify-between">
-              <span className="font-semibold">Tim A</span>
-              <span className="font-display font-bold text-[34px]">{match.score}</span>
-              <span className="font-semibold">Tim B</span>
+              <span className="font-semibold text-white">Team A</span>
+              <span className="font-display font-bold text-[34px] text-[#22C55E] tabular-nums">{match.score}</span>
+              <span className="font-semibold text-white">Team B</span>
             </div>
             {match.compare.length > 0 && (
               <div className="flex flex-col gap-3 text-sm">
-                {match.compare.map((c) => (
-                  <div key={c.label}>
-                    <div className="flex justify-between">
-                      <b>{c.a}</b>
-                      <span className="text-ink/65">{c.label}</span>
-                      <b>{c.b}</b>
+                {match.compare.map((c) => {
+                  const lowerBetter = c.label.toLowerCase().includes("error");
+                  const aBetter = lowerBetter ? c.a <= c.b : c.a >= c.b;
+                  const isPct = c.label.includes("(%)");
+                  const cleanLabel = c.label.replace(" (%)", "");
+                  return (
+                    <div key={c.label}>
+                      <div className="flex justify-between text-xs">
+                        <b className="tabular-nums text-white">{isPct ? `${c.a}%` : c.a}</b>
+                        <span className="text-[#9CA3AF]">{cleanLabel}</span>
+                        <b className="tabular-nums text-white">{isPct ? `${c.b}%` : c.b}</b>
+                      </div>
+                      <div className="flex gap-1.5 mt-1.5">
+                        <span className={`h-[5px] rounded-full ${aBetter ? "bg-[#1DB954]" : "bg-[#475569]"}`} style={{ flex: Math.max(c.a, 0.02) }} />
+                        <span className={`h-[5px] rounded-full ${!aBetter ? "bg-[#1DB954]" : "bg-[#475569]"}`} style={{ flex: Math.max(c.b, 0.02) }} />
+                      </div>
                     </div>
-                    <div className="flex gap-1 mt-1.5">
-                      <span className="h-[5px] rounded-sm bg-indigo" style={{ flex: Math.max(c.a, 0.001) }} />
-                      <span className="h-[5px] rounded-sm bg-coral" style={{ flex: Math.max(c.b, 0.001) }} />
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
             {match.href && (
-              <Link href={match.href} className="font-semibold text-ink">
-                Lihat statistik lengkap →
+              <Link href={match.href} className="font-semibold text-[#22C55E] no-underline hover:underline text-sm">
+                Lihat match summary lengkap →
               </Link>
             )}
           </div>

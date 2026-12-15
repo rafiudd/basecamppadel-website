@@ -51,6 +51,8 @@ type AiMatchDoc = {
   players: AiSessionPlayer[];
   compare: AiTeamCompare[];
   stats: AiMatchStat[];
+  summary_totals?: AiMatchDetail["summaryTotals"];
+  team_heatmaps?: AiMatchDetail["teamHeatmaps"];
   moments: AiMatchMoment[];
   featured_me?: AiMatchMe | null;
 };
@@ -63,6 +65,7 @@ type AiPlayerStatsDoc = {
   form: AiPlayerStats["form"];
   shots_over_matches: number;
   shots: AiPlayerStats["shots"];
+  point_efficiency?: AiPlayerStats["pointEfficiency"];
   area: AiPlayerStats["area"];
   clips: AiPlayerStats["clips"];
   total_clips: number;
@@ -169,6 +172,8 @@ export async function loadAiMatch(
     videoUrl: doc.video_url ?? null,
     video2dUrl: doc.video_2d_url ?? null,
     stats: doc.stats ?? [],
+    summaryTotals: doc.summary_totals ?? null,
+    teamHeatmaps: doc.team_heatmaps ?? null,
     moments: doc.moments ?? [],
     me: options?.includeFeaturedMe ? (doc.featured_me ?? null) : null,
     highlightUrl: doc.highlight_url ?? null,
@@ -197,6 +202,7 @@ export async function loadAiPlayerStats(
     form: doc.form ?? [],
     shotsOverMatches: doc.shots_over_matches,
     shots: doc.shots ?? [],
+    pointEfficiency: doc.point_efficiency,
     area: doc.area ?? null,
     clips: doc.clips ?? [],
     totalClips: doc.total_clips ?? 0,
