@@ -572,6 +572,30 @@ def configure_job(job_dir: str) -> dict:
     return job
 
 
+def _hit_pose_sampler():
+    """Dense pose of the hitter around each hit, from the job video (see hit_pose.py). None when
+    the video or the pose model cannot be used: the classifier then falls back to the track poses."""
+    if not FULL_VIDEO or not Path(FULL_VIDEO).exists():
+        return None
+    try:
+        from hit_pose import sample_hit_poses
+        from job_common import ensure_pose_model, pick_device
+
+        device, model = pick_device(), ensure_pose_model()
+    except Exception as e:  # noqa: BLE001
+        print(f"Pose rapat di sekitar pukulan dilewati: {e}", flush=True)
+        return None
+
+    def run(requests: list[dict]) -> list[list[dict]]:
+        t0 = time.time()
+        print(f"Pose rapat di sekitar {len(requests)} pukulan ({device}) ...", flush=True)
+        out = sample_hit_poses(FULL_VIDEO, requests, device, model)
+        print(f"Pose rapat selesai dalam {time.time() - t0:.0f} dtk, {sum(1 for o in out if o)} pukulan dapat pose", flush=True)
+        return out
+
+    return run
+
+
 def main(job_dir: str | None = None):
     job = configure_job(job_dir) if job_dir else None
     master = json.loads(MASTER_TEKNIK_PATH.read_text(encoding="utf-8"))
@@ -599,9 +623,12 @@ def main(job_dir: str | None = None):
             json.loads((Path(job_dir) / "calibration.json").read_text(encoding="utf-8")),
             valid_teknik_names,
             [PLAYER_SLOTS[i]["short"] for i in range(4)],
+            {s["name"]: s["category"] for s in master["skills"] if s["type"] == "teknik"},
+            _hit_pose_sampler(),
         )
         for sh in shots:
-            sh["statKey"] = TEKNIK_TO_STATKEY.get(sh["teknik"], "groundstroke")
+            # stats count the best guess; the label may be the category when the technique is not sure
+            sh["statKey"] = TEKNIK_TO_STATKEY.get(sh["teknik_guess"], "groundstroke")
             sh.pop("_feats", None)
         inferred_shots = sum(1 for sh in shots if sh.get("detected") == "inferred")
         shot_detector = "tracknet"

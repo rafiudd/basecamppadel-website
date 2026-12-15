@@ -35,6 +35,7 @@ import json
 import math
 from collections import Counter
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 
@@ -58,6 +59,9 @@ REENTRY_MIN_UP_PX = 1.0           # px/frame upwards at the start of the run
 REENTRY_LOW_SHARE = 0.55          # run starts in the lower 55% of the far-court band (or below)
 REENTRY_LEAD_SEC = 0.15           # the hit happened this long before the ball reappeared
 GAP_TURN_MIN_DEG = 30.0           # across a short break the direction is less precise
+FLOOR_BOUNCE_BELOW_FEET = 0.3     # near-band turn/reentry this many body heights below every near
+                                  # player's feet is a floor bounce in front of them ...
+FLOOR_BOUNCE_FOLLOW_SEC = 1.5     # ... when a near-team hit follows within this long (bounce, then hit)
 # Rallies
 FLY_MIN_EXTENT_W = 0.018          # a flying run spans at least this share of the image width ...
 FLY_MIN_SPEED_PX = 1.5            # ... at this mean speed (px/frame); slower = rolling / held ball
@@ -76,6 +80,15 @@ LOB_MIN_FLIGHT_SEC = 1.6
 LOB_APEX_Y_SHARE = 0.15           # near-team lob: ball climbs into the top 15% of the frame ...
 LOB_LOST_TOP_SHARE = 0.30         # ... or is lost going up in the top 30%
 LOB_FAR_RISE = 2.0                # far-team lob: apex this many body heights above the hitter's head
+# Dense pose around a hit (hit_pose.py) and how sure a technique has to be to be named
+POSE_WIN_SEC = 0.3                # pose sampled this long before and after the hit ...
+POSE_STEP_FRAMES = 2              # ... every other frame
+FH_MIN_SIDE_BALL = 0.12           # ball this many body heights to one side of the torso = sure FH/BH
+FH_MIN_SIDE_WRIST = 0.20          # same for the racket wrist when the contact itself was not seen
+SPEED_MARGIN = 0.15               # a speed within 15% of a threshold does not decide between two overheads
+# Label used instead of the technique when it is not sure (master teknik category -> label)
+CATEGORY_LABEL = {"Di net": "Pukulan net", "Kaca / dinding": "Pukulan kaca"}
+ALWAYS_NAMED = ("Servis", "Return servis")
 
 
 # ---- helpers ----------------------------------------------------------------------------------
@@ -187,6 +200,19 @@ def _placeholder_player(slot: int) -> dict:
     return {"slot": slot, "bbox": [0, 0, 0, 0], "court_m": [2.5 if slot % 2 == 0 else 7.5, 17.0 if team_a else 3.0], "kps": None}
 
 
+def _below_near_feet(players: list[dict | None], y: float) -> bool:
+    """Ball well below the feet of every near player seen: it is on the floor between them and the
+    camera (a bounce), not at a racket. False when no near player is seen."""
+    near = [p for p in players[:2] if p is not None]
+    if not near:
+        return False
+    for p in near:
+        _x1, y1, _x2, y2 = p["bbox"]
+        if y <= y2 + FLOOR_BOUNCE_BELOW_FEET * max(8.0 * _px, y2 - y1):
+            return False
+    return True
+
+
 def _overhead_pose(p: dict | None, hgt: float) -> bool:
     """Wrist above the nose in the player's pose (COCO keypoints: 0 nose, 9/10 wrists)."""
     kps = (p or {}).get("kps")
@@ -196,6 +222,62 @@ def _overhead_pose(p: dict | None, hgt: float) -> bool:
     return nose_y > 1 and any(1 < kps[i][1] < nose_y - 0.05 * hgt for i in (9, 10))
 
 
+def _torso(s: dict) -> tuple[float, float]:
+    pts = [s["kps"][k] for k in (5, 6, 11, 12) if s["kps"][k]]
+    if pts:
+        return sum(q[0] for q in pts) / len(pts), sum(q[1] for q in pts) / len(pts)
+    x1, y1, x2, y2 = s["bbox"]
+    return (x1 + x2) / 2.0, (y1 + y2) / 2.0
+
+
+def _pose_feats(samples: list[dict] | None, f_hit: int, facing: int) -> dict | None:
+    """Contact pose from the dense samples around a hit: the sample where a wrist is furthest from
+    the torso (the arm reaching for the ball). `facing` is +1 when the player's right is image-right
+    (back to the camera), -1 when facing it. No left/right keypoint labels are used: on players seen
+    from behind the model often swaps them.
+      wrist_side: that wrist's side of the torso, in body heights, + = the player's right
+      raised:     that wrist above the head at contact (overhead)"""
+    if not samples:
+        return None
+    best = None
+    for s in samples:
+        x1, y1, x2, y2 = s["bbox"]
+        h = max(8.0, y2 - y1)
+        tx, ty = _torso(s)
+        kps = s["kps"]
+        nose = kps[0]
+        shoulders = [kps[k][1] for k in (5, 6) if kps[k]]
+        for k in (9, 10):
+            w = kps[k]
+            if not w:
+                continue
+            ext = math.hypot(w[0] - tx, w[1] - ty) / h
+            if best is None or ext > best["ext"]:
+                if nose:
+                    raised = w[1] < nose[1] - 0.03 * h
+                elif shoulders:
+                    raised = w[1] < min(shoulders) - 0.2 * h
+                else:
+                    raised = False
+                best = {"ext": ext, "side": (w[0] - tx) * facing / h, "raised": raised, "frame": s["frame"]}
+    closest = min(samples, key=lambda s: abs(s["frame"] - f_hit))
+    out = {"torso_x": _torso(closest)[0], "n": len(samples)}
+    if best is not None:
+        out.update(wrist_side=round(best["side"], 2), wrist_ext=round(best["ext"], 2), raised=best["raised"], contact_frame=best["frame"])
+    return out
+
+
+def _pose_frames(h: dict, fps: float) -> list[int]:
+    """Frames to sample the hitter's pose in. A near-team hit seen only once the ball reappeared
+    happened shortly before `seen`."""
+    win = max(2, int(round(POSE_WIN_SEC * fps)))
+    if h["kind"] == "reentry":
+        lo, hi = h["seen"] - int(round(1.5 * win)), h["seen"]
+    else:
+        lo, hi = h["frame"] - win, h["frame"] + win
+    return list(range(max(0, lo), hi + 1, POSE_STEP_FRAMES))
+
+
 # ---- detection --------------------------------------------------------------------------------
 def detect(
     ball_track: dict,
@@ -203,8 +285,15 @@ def detect(
     calib: dict,
     valid_names: set[str],
     player_names: list[str],
+    categories: dict[str, str] | None = None,
+    hit_pose: Callable[[list[dict]], list[list[dict]]] | None = None,
 ) -> tuple[list[dict], list[dict], dict]:
-    """Returns (shots, rally_summaries, debug) in the shapes shot_and_match_analyzer expects."""
+    """Returns (shots, rally_summaries, debug) in the shapes shot_and_match_analyzer expects.
+
+    categories: master teknik name -> category; a shot whose technique is not sure is labelled with
+      its category ("Overhead", "Groundstroke", ...) and keeps the best guess in `teknik_guess`.
+    hit_pose: dense pose around the hits (hit_pose.sample_hit_poses with the video bound); without it
+      the 3 fps track poses are used."""
     global _px
     fps = float(ball_track["fps"])
     width = int(ball_track["width"])
@@ -242,13 +331,28 @@ def detect(
         gap = (t[0] - prev[-1]) / fps if prev else 99.0
         came_towards = prev is None or gap >= 0.6 or run_vel(prev, start=False)[1] > 0.3
         if vy <= -REENTRY_MIN_UP_PX and gap >= 0.1 and came_towards and (low or vy <= -3.0):
-            near_cands.append({"frame": max(0, t[0] - int(REENTRY_LEAD_SEC * fps)), "seen": t[0], "pos": (x0, y0), "dir": (vx, vy), "kind": "reentry"})
+            near_cands.append({
+                "frame": max(0, t[0] - int(REENTRY_LEAD_SEC * fps)), "seen": t[0], "pos": (x0, y0), "dir": (vx, vy), "kind": "reentry",
+                "floor": _below_near_feet(_interp_players(records, t[0] / fps), y0),
+            })
     # ... and visible near-band turns from coming (down) to going (up)
     for e in events:
         x, y = e["pos"]
         band = max(4.0 * _px, net_row(x) - far_row(x))
         if e["v_in"][1] > 0.8 and e["v_out"][1] < -0.8 and y >= net_row(x) - 0.3 * band:
-            near_cands.append({"frame": e["frame"], "seen": e["frame"], "pos": (x, y), "dir": e["v_out"], "kind": "near-turn"})
+            near_cands.append({
+                "frame": e["frame"], "seen": e["frame"], "pos": (x, y), "dir": e["v_out"], "kind": "near-turn",
+                "floor": _below_near_feet(_interp_players(records, e["frame"] / fps), y),
+            })
+    # A turn low on the floor in front of the near players followed by another near-team hit is the
+    # ball bouncing before that hit: counting it too would make the same team hit twice in a row and
+    # invent a far-team hit between the two.
+    near_cands = [
+        c for c in near_cands
+        if not c["floor"] or not any(
+            not o["floor"] and 0 < o["seen"] - c["seen"] <= FLOOR_BOUNCE_FOLLOW_SEC * fps for o in near_cands
+        )
+    ]
 
     def near_hitter(c: dict) -> tuple[int | None, float, dict | None]:
         players = _interp_players(records, c["frame"] / fps)
@@ -373,6 +477,7 @@ def detect(
 
     shots: list[dict] = []
     rallies: list[dict] = []
+    plans: list[tuple[list[dict], int, list[dict]]] = []
     debug = {"runs": len(runs), "flying_runs": len(fly), "events": len(events), "far_hits": len(far_hits), "near_hits": len(near_cands), "groups": len(groups)}
     interval = SHOT_INTERVAL_SEC * fps
 
@@ -412,14 +517,29 @@ def detect(
             seq.append(inferred("B" if team_of(seq[-1]) == "A" else "A", seq[-1]["frame"] + int(interval)))
         if len(seq) < MIN_SHOTS_PER_RALLY:
             continue
-        rally_bounces = [b for b in bounces if f0 <= b["frame"] <= f1]
+        plans.append((seq, f1, [b for b in bounces if f0 <= b["frame"] <= f1]))
 
+    # Dense pose of the hitter around every hit the camera saw (inferred hits have no reliable time)
+    if hit_pose is not None:
+        posed = [
+            h for seq, _f1, _b in plans for h in seq
+            if h["kind"] != "inferred" and h["player"].get("bbox") and h["player"]["bbox"][3] > h["player"]["bbox"][1]
+        ]
+        samples = hit_pose([{"frames": _pose_frames(h, fps), "bbox": h["player"]["bbox"]} for h in posed])
+        for h, smp in zip(posed, samples):
+            h["poses"] = smp
+        debug["posed_hits"] = len(posed)
+        debug["posed_with_pose"] = sum(1 for smp in samples if smp)
+
+    for seq, f1, rally_bounces in plans:
         rally_id = len(rallies) + 1
         rally_shots: list[dict] = []
         for k, h in enumerate(seq):
             nxt = seq[k + 1] if k + 1 < len(seq) else None
             prv = seq[k - 1] if k > 0 else None
-            teknik, feats = _classify(h, prv, nxt, k, rally_bounces, ball, fps, fw, far_row, f1, valid_names, img_h)
+            guess, sure, feats = _classify(h, prv, nxt, k, rally_bounces, ball, fps, fw, far_row, f1, valid_names, img_h)
+            cat = (categories or {}).get(guess)
+            teknik = guess if sure or not cat else CATEGORY_LABEL.get(cat, cat)
             slot = h["slot"]
             sec = h["frame"] / fps
             shot = {
@@ -431,7 +551,9 @@ def detect(
                 "player_name": player_names[slot],
                 "team": team_of(h),
                 "teknik": teknik,
-                "statKey": None,  # filled by the analyzer
+                "teknik_guess": guess,
+                "teknik_sure": sure,
+                "statKey": None,  # filled by the analyzer (from teknik_guess)
                 "ball_speed_mps": round(feats["speed_mps"], 2),
                 "player_court_m": [round(v, 2) for v in h["player"]["court_m"]],
                 "is_winner": False,
@@ -442,7 +564,7 @@ def detect(
             shots.append(shot)
 
         last_s = rally_shots[-1]
-        if last_s["teknik"] in ("Smash datar", "Smash x3 / x4", "Víbora", "Bandeja", "Volley FH", "Volley BH", "Chiquita", "Passing shot") or last_s["ball_speed_mps"] >= 14:
+        if last_s["teknik_guess"] in ("Smash datar", "Smash x3 / x4", "Víbora", "Bandeja", "Volley FH", "Volley BH", "Chiquita", "Passing shot") or last_s["ball_speed_mps"] >= 14:
             last_s["is_winner"] = True
         winner_team = last_s["team"] if last_s["is_winner"] else ("B" if last_s["team"] == "A" else "A")
         start = seq[0]["frame"]
@@ -460,7 +582,10 @@ def detect(
     return shots, rallies, debug
 
 
-def _classify(h, prv, nxt, idx, bounces, ball, fps, fw, far_row, rally_end, valid_names, img_h) -> tuple[str, dict]:
+def _classify(h, prv, nxt, idx, bounces, ball, fps, fw, far_row, rally_end, valid_names, img_h) -> tuple[str, bool, dict]:
+    """(best-guess technique, sure?, features). Not sure = a closer call than the features can make
+    (side of the body, speed near a threshold, hit time or hitter guessed): the caller shows the
+    technique's category instead."""
     p = h["player"]
     slot = h["slot"]
     team_a = slot < 2
@@ -472,27 +597,41 @@ def _classify(h, prv, nxt, idx, bounces, ball, fps, fw, far_row, rally_end, vali
     hgt = max(8.0 * _px, y2 - y1)
     cx = (x1 + x2) / 2.0
     f_hit = h["frame"]
+    facing = 1 if team_a else -1  # +1: back to the camera, the player's right is image-right
+    pf = _pose_feats(h.get("poses"), f_hit, facing)
+    body_x = pf["torso_x"] if pf else cx
 
     pos = h.get("pos")
     seen_x = p.get("x_at")
     if seen_x is None:
         seen_x = pos[0] if pos else cx
-    if team_a:
-        # contact not seen: side from where the ball path points back to, overhead from the pose
-        bx = seen_x
-        rel_height = None
-        overhead = _overhead_pose(p, hgt)
-        forehand = bx >= cx  # back to the camera: racket side is image-right for a right-hander
-    elif pos is not None:
+    rel_height = None
+    fh_sure = False
+    if not team_a and pos is not None:
+        # far contact seen: which side of the body the ball was on, and how high
         bx, by = pos
         rel_height = (y2 - by) / hgt  # 0 = feet, 1 = top of the head
-        overhead = rel_height >= 0.9 or _overhead_pose(p, hgt)
-        forehand = bx <= cx  # facing the camera
-    else:  # inferred far hit: only the pose and where the ball was around then
+        side = (bx - body_x) * facing / hgt
+        forehand = side > 0  # right-hander: forehand on the player's right
+        fh_sure = abs(side) >= FH_MIN_SIDE_BALL
+    elif pf and "wrist_side" in pf:
+        # contact not seen: the arm reaching for the ball in the dense pose
         bx = seen_x
-        rel_height = None
-        overhead = _overhead_pose(p, hgt)
-        forehand = bx <= cx
+        forehand = pf["wrist_side"] > 0
+        fh_sure = abs(pf["wrist_side"]) >= FH_MIN_SIDE_WRIST
+    else:
+        # near hit: where the reappearing ball path points back to; inferred: where the ball was around then
+        bx = seen_x
+        forehand = (bx - cx) * facing >= 0
+
+    if pf and "raised" in pf:
+        ball_high = rel_height is not None and rel_height >= 0.9
+        overhead = pf["raised"] or ball_high
+        # a high ball with no raised arm in the pose is often the ball passing over, not the contact
+        overhead_sure = pf["raised"] or not ball_high
+    else:
+        overhead = (rel_height is not None and rel_height >= 0.9) or _overhead_pose(p, hgt)
+        overhead_sure = rel_height is not None and rel_height >= 0.9
 
     f_end = nxt["frame"] if nxt else min(rally_end, f_hit + int(3 * fps))
     flight_sec = (f_end - f_hit) / fps
@@ -520,11 +659,22 @@ def _classify(h, prv, nxt, idx, bounces, ball, fps, fw, far_row, rally_end, vali
     bounces_before = sum(1 for b in bounces if f_prev < b["frame"] < f_hit - 2)
     since_prev = (f_hit - f_prev) / fps if prv else None
 
+    # Shot speed = hitter -> next hitter over the flight time. Only measured when both hits were
+    # seen; with a guessed hit time it is a placeholder that may not decide between techniques.
     if nxt is not None and flight_sec > 0.15:
         nx, ny = nxt["player"]["court_m"]
         speed = math.hypot(nx - xm, ny - ym) / flight_sec
     else:
         speed = 8.0
+    speed_known = nxt is not None and flight_sec > 0.15 and h["kind"] != "inferred" and nxt["kind"] != "inferred"
+
+    def clearly(above: float | None = None, below: float | None = None) -> bool:
+        """The measured speed is clearly above / below these thresholds."""
+        if not speed_known:
+            return False
+        if above is not None and speed < above * (1 + SPEED_MARGIN):
+            return False
+        return below is None or speed <= below * (1 - SPEED_MARGIN)
 
     lob = (not overhead) and (flight_sec >= LOB_MIN_FLIGHT_SEC or nxt is None) and high
     # Volley: at the net and no time / no seen bounce before the hit
@@ -535,9 +685,10 @@ def _classify(h, prv, nxt, idx, bounces, ball, fps, fw, far_row, rally_end, vali
 
     feats = {
         "rel_height": None if rel_height is None else round(rel_height, 2), "overhead": overhead, "forehand": forehand,
+        "fh_sure": fh_sure, "overhead_sure": overhead_sure, "speed_known": speed_known,
         "dist_net": round(dist_net, 1), "dist_back": round(dist_back, 1), "flight_sec": round(flight_sec, 2),
         "rise": round(rise, 2), "bounces_before": bounces_before, "since_prev": None if since_prev is None else round(since_prev, 2),
-        "speed_mps": speed, "kind": h["kind"],
+        "speed_mps": speed, "kind": h["kind"], "pose": pf,
     }
 
     def pick(*names: str) -> str:
@@ -546,31 +697,36 @@ def _classify(h, prv, nxt, idx, bounces, ball, fps, fw, far_row, rally_end, vali
                 return n
         return names[-1]
 
+    def result(name: str, sure: bool) -> tuple[str, bool, dict]:
+        name = pick(name)
+        # a hit placed by the alternation rule has a guessed time and hitter: only its place in the rally is known
+        return name, (sure and h["kind"] != "inferred") or name in ALWAYS_NAMED, feats
+
     if idx == 0 and dist_net >= 6.0 and not overhead and (rel_height is None or rel_height <= 0.75):
-        return pick("Servis"), feats
+        return result("Servis", True)
     if idx == 1 and prv is not None and (prv["slot"] < 2) != team_a and dist_net >= 5.0 and not overhead:
-        return pick("Return servis"), feats
+        return result("Return servis", True)
     if overhead:
         if dist_back <= 2.5 and off_glass:
-            return pick("Bajada"), feats
+            return result("Bajada", overhead_sure)
         if dist_net <= 4.5 and speed >= 12.0:
-            return pick("Smash datar"), feats
+            return result("Smash datar", overhead_sure and clearly(above=12.0))
         if speed >= 10.0:
-            return pick("Víbora"), feats
-        return pick("Bandeja"), feats
+            return result("Víbora", overhead_sure and clearly(above=10.0, below=None if dist_net > 4.5 else 12.0))
+        return result("Bandeja", overhead_sure and clearly(below=10.0))
     if lob:
-        return pick("Lob"), feats
+        return result("Lob", True)
     if volley:
         if speed <= 4.5:
-            return pick("Dejada (drop volley)"), feats
-        return pick("Volley FH" if forehand else "Volley BH"), feats
+            return result("Dejada (drop volley)", clearly(below=4.5))
+        return result("Volley FH" if forehand else "Volley BH", fh_sure)
     if off_glass:
         if near_side:
-            return pick("Double glass"), feats
-        return pick("Backwall FH" if forehand else "Backwall BH"), feats
+            return result("Double glass", True)
+        return result("Backwall FH" if forehand else "Backwall BH", fh_sure)
     if dist_net >= 6.0 and speed <= 5.0 and nxt is not None and abs(nxt["player"]["court_m"][1] - 10.0) <= 4.0:
-        return pick("Chiquita"), feats
-    return pick("Forehand" if forehand else "Backhand"), feats
+        return result("Chiquita", clearly(below=5.0))
+    return result("Forehand" if forehand else "Backhand", fh_sure)
 
 
 # ---- debug CLI -------------------------------------------------------------------------------
@@ -582,6 +738,7 @@ if __name__ == "__main__":
     ap.add_argument("--teknik", help="only sample this technique in the sheet")
     ap.add_argument("--n", type=int, default=24)
     ap.add_argument("--seed", type=int, default=3)
+    ap.add_argument("--pose", action="store_true", help="dense pose around the hits (needs the video and the pose model)")
     a = ap.parse_args()
     job = Path(a.job)
     ball_track = json.loads((job / "ball_track.json").read_text())
@@ -589,13 +746,23 @@ if __name__ == "__main__":
     calib = json.loads((job / "calibration.json").read_text())
     master = json.loads(Path("poc-ai/configs/master_teknik_prod.json").read_text(encoding="utf-8"))
     valid = {s["name"] for s in master["skills"] if s["type"] == "teknik"}
-    shots, rallies, dbg = detect(ball_track, records, calib, valid, ["A1", "A2", "B1", "B2"])
+    cats = {s["name"]: s["category"] for s in master["skills"] if s["type"] == "teknik"}
+    pose_fn = None
+    if a.pose:
+        from hit_pose import sample_hit_poses
+        from job_common import ensure_pose_model, pick_device
+
+        dev, model = pick_device(), ensure_pose_model()
+        pose_fn = lambda rq: sample_hit_poses(job / "raw" / "match.mp4", rq, dev, model)  # noqa: E731
+    shots, rallies, dbg = detect(ball_track, records, calib, valid, ["A1", "A2", "B1", "B2"], cats, pose_fn)
     print(dbg)
     print(f"{len(shots)} pukulan, {len(rallies)} rally, rata-rata {len(shots) / max(1, len(rallies)):.1f} pukulan/rally")
     print("pukulan per rally:", [r["shot_count"] for r in rallies])
     print("rally (detik):", [f"{r['start_sec']:.0f}-{r['end_sec']:.0f}" for r in rallies])
     print("tim:", Counter(s["team"] for s in shots), "cara:", Counter(s["detected"] for s in shots))
-    print(Counter(s["teknik"] for s in shots).most_common())
+    print("label:", Counter(s["teknik"] for s in shots).most_common())
+    print("tebakan:", Counter(s["teknik_guess"] for s in shots).most_common())
+    print("yakin:", sum(1 for s in shots if s["teknik_sure"]), "dari", len(shots))
 
     if a.sheet:
         import random
