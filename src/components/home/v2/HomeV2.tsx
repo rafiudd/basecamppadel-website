@@ -8,6 +8,7 @@ import { initials, parseDateParts } from "@/lib/format";
 import { getLiveMatches, getTopPlayers, type RankedPlayer } from "@/lib/queries";
 import { getPublicCoaches, type CoachSummary } from "@/lib/server/coaches";
 import { HeroAI } from "./HeroAI";
+import { HSlider } from "./HSlider";
 import { LiveStrip } from "./LiveStrip";
 import { AboutBasecamp, Capabilities, CtaBand, HowItWorks } from "./StaticSections";
 
@@ -70,30 +71,44 @@ function CoachGrid({ coaches }: { coaches: CoachSummary[] }) {
         href="/coach"
         linkLabel="Semua coach →"
       />
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-        {coaches.map((c) => (
-          <Link key={c.slug} href={`/coach/${c.slug}`} className="group rounded-[20px] overflow-hidden bg-indigo text-snow no-underline flex flex-col">
-            <span className="relative aspect-[4/5] bg-[#2C2670] flex items-center justify-center overflow-hidden">
-              <span className="absolute -right-10 -top-10 w-40 h-40 rounded-full bg-coral/85 transition-transform duration-300 group-hover:scale-110" />
-              {c.photoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element -- storage URL
-                <img src={c.photoUrl} alt="" className="relative w-full h-full object-cover" />
-              ) : (
-                <span className="relative w-[72px] h-[72px] rounded-full bg-ink/55 border-2 border-snow flex items-center justify-center font-display font-bold text-[22px]">
-                  {initials(c.name)}
-                </span>
-              )}
-            </span>
-            <span className="px-4 py-3.5 flex flex-col gap-1">
-              <span className="font-display font-bold text-lg group-hover:text-volt transition-colors">Coach {c.name}</span>
-              <span className="text-caption text-snow/70">
-                {c.classCount > 0 ? `${c.classCount} kelas` : c.venueName ?? c.position ?? ""}
-              </span>
-            </span>
-          </Link>
-        ))}
-      </div>
+      {coaches.length >= 3 ? (
+        <HSlider label="Daftar coach">
+          {coaches.map((c) => (
+            <CoachCard key={c.slug} coach={c} className="shrink-0 snap-start w-[44%] sm:w-[30%] lg:w-[18%]" />
+          ))}
+        </HSlider>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+          {coaches.map((c) => (
+            <CoachCard key={c.slug} coach={c} />
+          ))}
+        </div>
+      )}
     </section>
+  );
+}
+
+function CoachCard({ coach: c, className = "" }: { coach: CoachSummary; className?: string }) {
+  return (
+    <Link href={`/coach/${c.slug}`} className={`group rounded-[20px] overflow-hidden bg-indigo text-snow no-underline flex flex-col ${className}`}>
+      <span className="relative aspect-[4/5] bg-[#2C2670] flex items-center justify-center overflow-hidden">
+        <span className="absolute -right-10 -top-10 w-40 h-40 rounded-full bg-coral/85 transition-transform duration-300 group-hover:scale-110" />
+        {c.photoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- storage URL
+          <img src={c.photoUrl} alt="" className="relative w-full h-full object-cover" />
+        ) : (
+          <span className="relative w-[72px] h-[72px] rounded-full bg-ink/55 border-2 border-snow flex items-center justify-center font-display font-bold text-[22px]">
+            {initials(c.name)}
+          </span>
+        )}
+      </span>
+      <span className="px-4 py-3.5 flex flex-col gap-1">
+        <span className="font-display font-bold text-lg group-hover:text-volt transition-colors">Coach {c.name}</span>
+        <span className="text-caption text-snow/70">
+          {c.classCount > 0 ? `${c.classCount} kelas` : c.venueName ?? c.position ?? ""}
+        </span>
+      </span>
+    </Link>
   );
 }
 

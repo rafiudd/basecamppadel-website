@@ -14,27 +14,38 @@ export function LiveStrip({ initial }: { initial: Match[] }) {
 
   return (
     <section aria-label="Live sekarang" className="bg-volt text-ink">
-      <div className="max-w-[1280px] mx-auto px-6 md:px-10 py-4 flex flex-wrap items-center gap-x-7 gap-y-3">
+      {/* Mobile: LIVE + button on top, the two teams stacked below with scores right-aligned.
+          md+: one row — LIVE · team A · vs · team B · button. */}
+      <div className="max-w-[1280px] mx-auto px-6 md:px-10 py-4 grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-3 md:flex md:gap-x-7">
         <span className="flex items-center gap-2 text-caption font-bold tracking-[0.1em]">
           <span className="w-[9px] h-[9px] rounded-full bg-[#C2381E] animate-livepulse" />
           LIVE{live.length > 1 ? ` · ${live.length} MATCH` : ""}
-        </span>
-        <span className="font-semibold">
-          {m.team_a_name || "Tim A"} {setsText(m.team_a_sets)} · {m.team_a_game}
-        </span>
-        <span className="text-ink/70">vs</span>
-        <span className="font-semibold">
-          {m.team_b_name || "Tim B"} {setsText(m.team_b_sets)} · {m.team_b_game}
         </span>
         <a
           href={m.stream_url || YOUTUBE_URL}
           target="_blank"
           rel="noopener"
-          className="ml-auto h-[42px] px-5 rounded-full bg-ink text-snow font-semibold flex items-center no-underline hover:bg-indigo"
+          className="h-9 px-4 text-sm md:h-[42px] md:px-5 md:text-base md:order-last md:ml-auto rounded-full bg-ink text-snow font-semibold flex items-center no-underline hover:bg-indigo"
         >
           Tonton Live
         </a>
+        <div className="col-span-2 flex flex-col gap-1.5 md:flex-row md:items-center md:gap-7">
+          <TeamLine name={m.team_a_name || "Tim A"} sets={m.team_a_sets} game={m.team_a_game} />
+          <span className="hidden md:inline text-ink/70">vs</span>
+          <TeamLine name={m.team_b_name || "Tim B"} sets={m.team_b_sets} game={m.team_b_game} />
+        </div>
       </div>
     </section>
+  );
+}
+
+function TeamLine({ name, sets, game }: { name: string; sets: number[] | null | undefined; game: Match["team_a_game"] }) {
+  return (
+    <span className="flex items-baseline justify-between gap-3 min-w-0 md:justify-start md:gap-2">
+      <span className="font-semibold truncate min-w-0">{name}</span>
+      <span className="font-semibold tabular-nums shrink-0">
+        {setsText(sets)} · {game}
+      </span>
+    </span>
   );
 }
