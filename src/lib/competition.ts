@@ -357,11 +357,17 @@ export function buildFirstRound(groups: GroupResult[], advance: number): (string
     const top: (string | null)[] = [];
     const bottom: (string | null)[] = [];
     const half = groups.length / 2;
+    // 4 groups: A1-C2, B2-D1 | C1-A2, D2-B1 — every other pairing lists the runner-up first
     for (let i = 0; i < half; i++) {
       const x = groups[i];
       const y = groups[i + half];
-      top.push(at(x, 0), at(y, 1));
-      bottom.push(at(y, 0), at(x, 1));
+      if (i % 2 === 0) {
+        top.push(at(x, 0), at(y, 1));
+        bottom.push(at(y, 0), at(x, 1));
+      } else {
+        top.push(at(x, 1), at(y, 0));
+        bottom.push(at(y, 1), at(x, 0));
+      }
     }
     return [...top, ...bottom];
   }

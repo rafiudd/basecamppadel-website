@@ -23,7 +23,7 @@ export function PwaInstallPrompt() {
   const [isInstalled, setIsInstalled] = useState(false);
 
   useEffect(() => {
-    if (pathname?.startsWith("/overlay")) return;
+    if ((pathname?.startsWith("/overlay") || pathname?.startsWith("/bps"))) return;
     // 1. Check if already installed / standalone mode
     const isStandalone =
       window.matchMedia("(display-mode: standalone)").matches ||
@@ -112,7 +112,7 @@ export function PwaInstallPrompt() {
     setIsOpen(false);
   };
 
-  if (pathname?.startsWith("/overlay") || !isOpen || isInstalled) return null;
+  if ((pathname?.startsWith("/overlay") || pathname?.startsWith("/bps")) || !isOpen || isInstalled) return null;
 
   return (
     <div

@@ -1,0 +1,226 @@
+/* Motion for the /bps landing page. Everything is off for prefers-reduced-motion. */
+
+@keyframes bps-rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+.bps-rise {
+  animation: bps-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* Title words slide up from behind a mask. */
+.bps-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding-bottom: 0.06em;
+}
+.bps-word > span {
+  display: inline-block;
+  animation: bps-word 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes bps-word {
+  from {
+    transform: translateY(105%);
+  }
+}
+
+/* Moving highlight across "Series". */
+.bps-shine {
+  background: linear-gradient(100deg, #ffd43b 0%, #ffd43b 40%, #fff6c9 50%, #ffd43b 60%, #ffd43b 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: bps-shine 4.5s ease-in-out 1.2s infinite;
+}
+@keyframes bps-shine {
+  0% {
+    background-position: 100% 0;
+  }
+  60%,
+  100% {
+    background-position: -50% 0;
+  }
+}
+
+/* Court lines draw themselves in. */
+.bps-draw :is(rect, line) {
+  stroke-dasharray: 1600;
+  stroke-dashoffset: 1600;
+  animation: bps-draw 2.2s cubic-bezier(0.6, 0, 0.2, 1) forwards;
+  animation-delay: var(--d, 200ms);
+}
+@keyframes bps-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Ball rallies across the court (top-down), with a hop and a moving shadow. */
+.bps-rally {
+  position: absolute;
+  left: 0;
+  top: 0;
+  animation: bps-rally 5.2s ease-in-out 1.4s infinite both;
+}
+@keyframes bps-rally {
+  0%,
+  100% {
+    transform: translate(70px, 360px);
+  }
+  25% {
+    transform: translate(230px, 250px);
+  }
+  50% {
+    transform: translate(250px, 70px);
+  }
+  75% {
+    transform: translate(90px, 170px);
+  }
+}
+.bps-hop {
+  animation: bps-hop 1.3s ease-in-out 1.4s infinite;
+}
+@keyframes bps-hop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-46px) scale(1.18);
+  }
+}
+.bps-hop-shadow {
+  animation: bps-hop-shadow 1.3s ease-in-out 1.4s infinite;
+}
+@keyframes bps-hop-shadow {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(0.55);
+    opacity: 0.2;
+  }
+}
+
+.bps-float {
+  animation: bps-float 6s ease-in-out infinite;
+}
+@keyframes bps-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-12px) rotate(-1deg);
+  }
+}
+
+/* Soft breathing glow behind the main button. */
+.bps-glow {
+  animation: bps-glow 2.6s ease-in-out infinite;
+}
+@keyframes bps-glow {
+  0%,
+  100% {
+    box-shadow: 0 10px 30px -10px rgba(255, 90, 60, 0.8), 0 0 0 0 rgba(255, 90, 60, 0.45);
+  }
+  50% {
+    box-shadow: 0 10px 30px -10px rgba(255, 90, 60, 0.8), 0 0 0 12px rgba(255, 90, 60, 0);
+  }
+}
+
+/* Slow drift of the hero photo. */
+.bps-kenburns {
+  animation: bps-kenburns 22s ease-in-out infinite alternate;
+}
+@keyframes bps-kenburns {
+  to {
+    transform: scale(1.08) translate(-1.5%, 1%);
+  }
+}
+
+/* Sections and cards fade up as they scroll in (browsers without scroll timelines just show them). */
+@supports (animation-timeline: view()) {
+  .bps-reveal {
+    animation: bps-rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 55%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bps-rise,
+  .bps-word > span,
+  .bps-shine,
+  .bps-draw :is(rect, line),
+  .bps-rally,
+  .bps-hop,
+  .bps-hop-shadow,
+  .bps-float,
+  .bps-glow,
+  .bps-kenburns,
+  .bps-reveal {
+    animation: none !important;
+  }
+  .bps-draw :is(rect, line) {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Dashed logo slots on the sponsor jersey: marching outline + soft pulse. */
+.bps-slot {
+  stroke-dasharray: 6 5;
+  animation: bps-march 1.2s linear infinite, bps-pulse 2.4s ease-in-out infinite;
+}
+@keyframes bps-march {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+@keyframes bps-pulse {
+  50% {
+    fill: rgba(255, 212, 59, 0.22);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bps-slot {
+    animation: none;
+  }
+}
+
+.bps-bob {
+  animation: bps-bob 6s ease-in-out infinite;
+}
+@keyframes bps-bob {
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bps-bob {
+    animation: none;
+  }
+}
+
+/* Gentle shimmer on the jersey's sponsor spots. */
+.bps-glint {
+  animation: bps-glint 2.8s ease-in-out infinite;
+}
+@keyframes bps-glint {
+  50% {
+    opacity: 0.65;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bps-glint {
+    animation: none;
+  }
+}
