@@ -7,12 +7,14 @@ import {
   PeopleIcon,
   PinIcon,
   PlayIcon,
+  SparkIcon,
   StarIcon,
   TrophyIcon,
   UserIcon,
   WalletIcon,
 } from "@/components/ui/icons";
 import { canOpenAdminPath, type StaffRole } from "@/lib/accountRules";
+import { AI_LOCAL_STUDIO } from "@/lib/aiLocal";
 
 export type AdminNavItem = { href: string; label: string; icon: React.ReactNode };
 export type AdminNavGroup = { label: string; items: AdminNavItem[] };
@@ -54,6 +56,8 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { href: "/admin/kelas", label: "Kelas", icon: <KelasIcon /> },
     ],
   },
+  // Local AI test bench: runs the Python pipeline on this machine, so only on `npm run dev`
+  ...(AI_LOCAL_STUDIO ? [{ label: "Lab", items: [{ href: "/admin/ai", label: "Basecamp AI", icon: <SparkIcon /> }] }] : []),
 ];
 
 /** Phone bottom tab bar's pinned tabs — the items used most often (the rest sit behind "Lainnya"). */
@@ -72,6 +76,7 @@ export const MOBILE_NAV_MORE: AdminNavItem[] = [
   { href: "/admin/coaching", label: "Coaching", icon: <CoachingIcon /> },
   { href: "/admin/point", label: "Poin", icon: <StarIcon /> },
   { href: "/admin/venues", label: "Venue", icon: <PinIcon /> },
+  ...(AI_LOCAL_STUDIO ? [{ href: "/admin/ai", label: "Basecamp AI", icon: <SparkIcon /> }] : []),
 ];
 
 /** The menu items a role may open: coach only Coaching, score keeper only Live, admin everything. */

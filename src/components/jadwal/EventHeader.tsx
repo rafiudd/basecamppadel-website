@@ -1,88 +1,61 @@
 import Link from "next/link";
 import type { EventItem } from "@/lib/events";
 
+const badge = "inline-flex items-center gap-1.5 rounded-full px-2.5 py-[3px] text-xs font-semibold";
+
+const STATUS: Record<EventItem["status"], { label: string; className: string }> = {
+  live: { label: "Berlangsung", className: "bg-coral/22 text-[#ff8a73]" },
+  open: { label: "Pendaftaran dibuka", className: "bg-[#2f9e5c]/25 text-[#8fe3b2]" },
+  finished: { label: "Selesai", className: "bg-snow/12 text-snow" },
+};
+
+/** The indigo band on /jadwal/[id]: breadcrumb, badges, title and one meta line. The folder tabs sit right under it. */
 export function EventHeader({ event }: { event: EventItem }) {
-  const isLive = event.status === "live";
-  const isOpen = event.status === "open";
-  const isFinished = event.status === "finished";
+  const status = STATUS[event.status];
+  const meta = [event.dateFormatted, event.time, event.venueFormatted, event.subtitle].filter(Boolean);
 
   return (
-    <section className="bg-indigo px-6 md:px-12 pt-10 pb-12 text-snow">
-      <div className="w-full max-w-[1440px] mx-auto flex flex-col gap-3.5">
-        <Link
-          href="/jadwal"
-          className="no-underline text-sm font-semibold text-snow/80 hover:text-volt transition-colors w-fit"
-        >
-          ← Jadwal
-        </Link>
+    <section className="bg-indigo px-6 md:px-12 pt-7 md:pt-9 pb-3 md:pb-5 text-snow">
+      <div className="w-full max-w-[1440px] mx-auto flex flex-col">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 min-w-0 text-caption text-[#B9B5D6]">
+          <Link href="/agenda" className="text-inherit no-underline hover:text-volt transition-colors">
+            Jadwal
+          </Link>
+          <span aria-hidden="true">/</span>
+          <Link href="/jadwal" className="text-inherit no-underline hover:text-volt transition-colors">
+            Event
+          </Link>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page" className="text-snow font-semibold truncate">
+            {event.title}
+          </span>
+        </nav>
 
-        <div className="flex gap-2 flex-wrap items-center">
+        <div className="flex gap-2 flex-wrap items-center mt-3.5">
           {event.type === "kompetisi" ? (
-            <span className="rounded-full px-2.5 py-0.5 text-xs font-bold bg-coral/20 text-[#ff8a73]">
-              Kompetisi
-            </span>
+            <span className={`${badge} bg-coral text-ink`}>Kompetisi</span>
           ) : (
-            <span className="rounded-full px-2.5 py-0.5 text-xs font-bold bg-volt/16 text-volt">
-              Mabar
-            </span>
+            <span className={`${badge} bg-volt text-ink`}>Mabar</span>
           )}
-
           {event.league_name && event.league_slug && (
             <Link
               href={`/liga/${event.league_slug}`}
-              className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold bg-[#1F4A2C] text-[#F2E27A] no-underline hover:opacity-90 transition-opacity"
+              className={`${badge} border border-snow/30 text-snow no-underline hover:border-volt hover:text-volt transition-colors`}
             >
               Liga · {event.league_name}
             </Link>
           )}
-
-          {isLive && (
-            <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold bg-coral/22 text-[#ff8a73]">
-              <span className="w-1.5 h-1.5 rounded-full bg-coral animate-livepulse" />
-              Berlangsung
-            </span>
-          )}
-          {isOpen && (
-            <span className="rounded-full px-2.5 py-0.5 text-xs font-bold bg-[#2f9e5c]/25 text-[#8fe3b2]">
-              Pendaftaran dibuka
-            </span>
-          )}
-          {isFinished && (
-            <span className="rounded-full px-2.5 py-0.5 text-xs font-bold bg-snow/12 text-snow/85">
-              Selesai
-            </span>
-          )}
+          <span className={`${badge} ${status.className}`}>
+            {event.status === "live" && <span className="w-1.5 h-1.5 rounded-full bg-coral animate-livepulse" />}
+            {status.label}
+          </span>
         </div>
 
-        <h1 className="font-display font-bold text-3xl sm:text-[40px] leading-[1.15] m-0 text-snow">
+        <h1 className="mt-2.5 mb-1.5 font-display font-bold text-3xl sm:text-[44px] leading-[1.1] tracking-[-0.02em] text-snow">
           {event.title}
         </h1>
 
-        <div className="flex gap-6 flex-wrap font-sans text-sm md:text-[15px] text-snow/85 pt-1">
-          <div className="flex items-center gap-2">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="flex-none">
-              <rect x="3" y="5" width="18" height="16" rx="2" />
-              <line x1="3" y1="10" x2="21" y2="10" />
-              <line x1="8" y1="3" x2="8" y2="7" />
-              <line x1="16" y1="3" x2="16" y2="7" />
-            </svg>
-            {event.dateFormatted}
-          </div>
-          <div className="flex items-center gap-2">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="flex-none">
-              <circle cx="12" cy="12" r="9" />
-              <polyline points="12 7 12 12 15 14" />
-            </svg>
-            {event.time}
-          </div>
-          <div className="flex items-center gap-2">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="flex-none">
-              <path d="M12 21s-7-6.5-7-11a7 7 0 0 1 14 0c0 4.5-7 11-7 11z" />
-              <circle cx="12" cy="10" r="2.5" />
-            </svg>
-            {event.venueFormatted}
-          </div>
-        </div>
+        <p className="m-0 text-sm md:text-[15px] leading-prose text-[#B9B5D6]">{meta.join(" · ")}</p>
       </div>
     </section>
   );

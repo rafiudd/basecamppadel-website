@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { BASECAMP_AI_HREF } from "@/lib/config";
 
 function Icon({ children }: { children: React.ReactNode }) {
   return (
@@ -42,26 +43,31 @@ const AcademicCapIcon = () => (
   </Icon>
 );
 
-const CoachIcon = () => (
+const SparkIcon = () => (
   <Icon>
-    <ellipse cx="11" cy="9" rx="5" ry="6" />
-    <line x1="11" y1="15" x2="11" y2="21" />
-    <circle cx="18" cy="17" r="1.6" fill="currentColor" stroke="none" />
+    <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+    <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />
   </Icon>
 );
 
+/**
+ * Mirrors the desktop nav (Jadwal ▾ · Basecamp AI · Leaderboard) in five slots. The v3 design has no
+ * mobile screens, so this is a translation: "Jadwal" opens the combined agenda (Event lives inside it),
+ * Liga and Kelas keep their own tabs, Coach moved to the footer and the homepage.
+ */
 const LINKS = [
-  { href: "/jadwal", label: "Jadwal", icon: CalendarIcon },
-  { href: "/liga", label: "Liga", icon: ShieldIcon },
-  { href: "/kelas", label: "Kelas", icon: AcademicCapIcon },
-  { href: "/coach", label: "Coach", icon: CoachIcon },
-  { href: "/leaderboard", label: "Leaderboard", icon: TrophyIcon },
+  { href: "/agenda", label: "Jadwal", icon: CalendarIcon, match: ["/agenda", "/jadwal"] },
+  { href: "/liga", label: "Liga", icon: ShieldIcon, match: ["/liga"] },
+  { href: BASECAMP_AI_HREF, label: "Basecamp AI", icon: SparkIcon, match: [BASECAMP_AI_HREF] },
+  { href: "/kelas", label: "Kelas", icon: AcademicCapIcon, match: ["/kelas"] },
+  { href: "/leaderboard", label: "Leaderboard", icon: TrophyIcon, match: ["/leaderboard"] },
 ];
 
 /** Phone tab bar, fixed to the bottom (hidden from md up, where the top nav's links show instead). */
 export function BottomNav() {
   const pathname = usePathname();
-  const isActive = (href: string) => pathname.startsWith(href);
+  // "/" only matches exactly (the Basecamp AI fallback is the homepage), everything else by prefix.
+  const isActive = (match: string[]) => match.some((m) => (m === "/" ? pathname === "/" : pathname.startsWith(m)));
 
   return (
     <nav
@@ -69,11 +75,11 @@ export function BottomNav() {
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       {LINKS.map((l) => {
-        const on = isActive(l.href);
+        const on = isActive(l.match);
         const Ico = l.icon;
         return (
           <Link
-            key={l.href}
+            key={l.label}
             href={l.href}
             aria-current={on ? "page" : undefined}
             className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-1 py-2.5 px-2 no-underline transition-colors active:scale-95 ${

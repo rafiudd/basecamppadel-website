@@ -1,0 +1,17 @@
+# Basecamp AI pipeline (poc-ai/). Install PyTorch FIRST from https://pytorch.org for your machine:
+#   GPU NVIDIA (CUDA 12.4): pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+#   CPU only:               pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+ultralytics
+supervision
+opencv-python-headless
+huggingface_hub
+imageio-ffmpeg
+google-genai>=3.5.0
+pydantic
+pandas
+scikit-learn
+scipy
+psutil
+parse
+pims
+yt-dlp

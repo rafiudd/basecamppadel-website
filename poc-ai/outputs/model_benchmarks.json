@@ -1,0 +1,92 @@
+{
+  "hardware": {
+    "cpu": "Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz (4C/8T, max 3.40GHz)",
+    "gpu": "None (CPU-only)",
+    "ram_total_gb": 11.0,
+    "os": "Ubuntu 24.04 Linux x86_64",
+    "pytorch": "2.15.0+cpu",
+    "resolution_tested": "854x480@30fps"
+  },
+  "submodels_cpu_benchmark": {
+    "yolov8m_player_640": {
+      "ms_per_frame": 651.8,
+      "fps": 1.53,
+      "avg_players_in_court": 3.25,
+      "four_players_recall_pct": 81.2
+    },
+    "yolo_pose_13kp_1280_default": {
+      "ms_per_frame": 2301.9,
+      "fps": 0.43
+    },
+    "yolo_pose_13kp_640": {
+      "ms_per_frame": 610.5,
+      "fps": 1.64,
+      "avg_players_in_court": 0.27,
+      "four_players_recall_pct": 6.6
+    },
+    "yolo_pose_13kp_480_fast": {
+      "ms_per_frame": 347.3,
+      "fps": 2.88
+    },
+    "yolo_court_keypoints_640": {
+      "ms_per_frame": 92.2,
+      "fps": 10.85,
+      "court_detected_rate_pct": 0.0,
+      "note": "Fails or drifts on low eye-level back-glass cameras; Fixed 12-point Homography (0.0845m error, 0ms/frame) is strictly superior for fixed court mounts."
+    },
+    "tracknet_inpaintnet_ensemble_default": {
+      "ms_per_frame": 2236.4,
+      "fps": 0.45,
+      "ball_visibility_pct": 62.5
+    },
+    "tracknet_nonoverlap_step8": {
+      "ms_per_frame": 341.0,
+      "fps": 2.93,
+      "ball_visibility_pct": 20.3,
+      "speedup_vs_default": 6.56
+    },
+    "two_stage_zoom_yolov8n_pose_poc": {
+      "ms_per_frame": 158.7,
+      "fps": 6.3,
+      "four_players_recall_pct": 79.7,
+      "note": "Near ROI (imgsz=480) + 2x Far-Court Zoom Crop (imgsz=544) recovers small far-court players behind net with 17 COCO pose joints."
+    }
+  },
+  "pipeline_totals": {
+    "peak_ram_mb": 1560.8,
+    "default_ai_padel_coach_cpu_ms_per_frame": 5282.2,
+    "default_ai_padel_coach_cpu_fps": 0.19,
+    "default_30min_match_cpu_hours": 79.23,
+    "optimized_cpu_ms_per_frame": 688.3,
+    "optimized_cpu_fps": 1.45,
+    "estimated_nvidia_t4_gpu_fps": 42.0,
+    "estimated_nvidia_t4_30min_match_minutes": 21.4,
+    "estimated_nvidia_l4_gpu_fps": 85.0,
+    "estimated_nvidia_l4_30min_match_minutes": 10.6
+  },
+  "upstream_bugs_fixed_in_poc": [
+    "trackers/ball_tracker/ball_tracker.py:174,190 \u2014 torch.load() lacked map_location='cpu' and weights_only=False for PyTorch >=2.6",
+    "trackers/ball_tracker/ball_tracker.py:465 \u2014 hardcoded .cuda() on InpaintNet tensors instead of .to(self.DEVICE)",
+    "trackers/players_keypoints_tracker/players_keypoints_tracker.py:206 \u2014 checked len(tensor)==2 instead of tensor.ndim==2 when single player detected",
+    "analytics/data_analysis.py:44 \u2014 mutated list by index while iterating when ByteTrack emitted tracker_id > 4",
+    "trackers/runner.py:72 \u2014 used FourCC 'mp4v' (MPEG-4 Part 2) incompatible with HTML5 <video> browsers instead of H.264 (avc1)"
+  ],
+  "full_match_execution": {
+    "video_duration_sec": 595.0,
+    "raw_total_frames": 17850,
+    "pose_sampled_frames": 1785,
+    "rendered_fps": 15.0,
+    "full_match_processing_sec": 305.7,
+    "peak_rss_mb": 591.6,
+    "two_stage_pose_ms_per_frame": 158.7,
+    "two_stage_4player_recall_pct": 79.7,
+    "cumulative_distance_m": [
+      274.4,
+      151.0,
+      429.9,
+      482.3
+    ],
+    "tracking_video_mb": 43.13,
+    "radar_2d_video_mb": 9.83
+  }
+}

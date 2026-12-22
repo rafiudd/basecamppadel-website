@@ -2,8 +2,18 @@
 
 import { useEffect, useRef } from "react";
 
-export type TabType = "info" | "match" | "klasemen" | "playoff" | "livestream";
+export type TabType = "info" | "match" | "klasemen" | "playoff" | "livestream" | "rekaman";
 
+export const TAB_LABEL: Record<TabType, string> = {
+  info: "Info",
+  match: "Match",
+  klasemen: "Klasemen",
+  playoff: "Playoff",
+  livestream: "Livestream",
+  rekaman: "Rekaman & Analisis",
+};
+
+/** Folder tabs on the indigo band: the active tab takes the page colour and opens into the content below. */
 export function EventTabs({
   availableTabs,
   activeTab,
@@ -15,54 +25,51 @@ export function EventTabs({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const getTabLabel = (tab: TabType) => {
-    switch (tab) {
-      case "info":
-        return "Info";
-      case "match":
-        return "Match";
-      case "klasemen":
-        return "Klasemen";
-      case "playoff":
-        return "Playoff";
-      case "livestream":
-        return "Livestream";
-    }
-  };
-
+  // Keep the active tab in view when the row scrolls on small screens.
   useEffect(() => {
-    if (!containerRef.current) return;
     const container = containerRef.current;
-    const activeBtn = container.querySelector<HTMLButtonElement>(`[data-tab="${activeTab}"]`);
-    if (activeBtn) {
-      const scrollTarget = activeBtn.offsetLeft - container.offsetWidth / 2 + activeBtn.offsetWidth / 2;
-      container.scrollTo({ left: Math.max(0, scrollTarget), behavior: "smooth" });
-    }
+    const activeBtn = container?.querySelector<HTMLButtonElement>(`[data-tab="${activeTab}"]`);
+    if (!container || !activeBtn) return;
+    const scrollTarget = activeBtn.offsetLeft - container.offsetWidth / 2 + activeBtn.offsetWidth / 2;
+    container.scrollTo({ left: Math.max(0, scrollTarget), behavior: "smooth" });
   }, [activeTab]);
+
+  const focusTab = (index: number) => {
+    const tab = availableTabs[(index + availableTabs.length) % availableTabs.length];
+    onTabChange(tab);
+    containerRef.current?.querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)?.focus();
+  };
 
   return (
     <div
       ref={containerRef}
-      className="flex gap-2 items-center overflow-x-auto py-1 scrollbar-none"
+      role="tablist"
+      aria-label="Bagian event"
+      className="flex gap-1.5 items-end overflow-x-auto scrollbar-none"
     >
-      {availableTabs.map((tab) => {
+      {availableTabs.map((tab, i) => {
         const active = activeTab === tab;
         return (
           <button
             key={tab}
             data-tab={tab}
             type="button"
-            onClick={(e) => {
+            role="tab"
+            aria-selected={active}
+            tabIndex={active ? 0 : -1}
+            onClick={() => onTabChange(tab)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowRight") focusTab(i + 1);
+              else if (e.key === "ArrowLeft") focusTab(i - 1);
+              else return;
               e.preventDefault();
-              onTabChange(tab);
             }}
-            className={`flex-none rounded-full min-h-[42px] px-5 font-sans font-bold text-sm transition-all border-0 cursor-pointer select-none whitespace-nowrap active:scale-95 ${
-              active
-                ? "bg-indigo text-snow shadow-xs"
-                : "bg-ink/6 text-ink/75 hover:bg-ink/10 hover:text-ink"
+            className={`flex-none rounded-t-xl px-4 md:px-[18px] py-3 font-sans font-semibold text-sm md:text-[15px] border-0 cursor-pointer select-none whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-volt focus-visible:-outline-offset-2 ${
+              active ? "bg-snow text-ink" : "bg-transparent text-[#B9B5D6] hover:text-snow hover:bg-snow/8"
             }`}
           >
-            {getTabLabel(tab)}
+            {TAB_LABEL[tab]}
+            {tab === "rekaman" && <span className="ml-2 px-[7px] py-px rounded-full bg-coral text-ink text-3xs font-bold align-middle">BARU</span>}
           </button>
         );
       })}
