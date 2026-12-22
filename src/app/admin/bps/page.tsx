@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { StatusButtons } from "@/components/admin/bps/StatusButtons";
 
-export const metadata = { title: "BPS 2027 — Admin Basecamp Padel" };
+export const metadata = { title: "Basecamp Padel Series 2027 — Admin" };
 
 const STATUS: Record<BpsStatus, { label: string; tone: BadgeTone }> = {
   pending: { label: "Pending", tone: "volt" },

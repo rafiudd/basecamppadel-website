@@ -34,7 +34,7 @@ export type BpsEdition = {
 export const BPS = {
   path: "/bps",
   name: "Basecamp Padel Series 2027",
-  shortName: "BPS 2027",
+  shortName: "Basecamp Padel Series",
   metaTitle: "Basecamp Padel Series 2027 · Turnamen Padel Beginner Purwokerto",
   metaDescription:
     "Turnamen padel berseri 3 edisi untuk Beginner – Upper Beginner di Pine Sports Purwokerto, Jan–Mar 2027. Rp200rb/orang termasuk jersey, total hadiah Rp37 jt + trofi, live di YouTube.",

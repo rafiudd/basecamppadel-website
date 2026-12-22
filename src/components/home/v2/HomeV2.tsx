@@ -8,6 +8,8 @@ import { initials, parseDateParts } from "@/lib/format";
 import { getLiveMatches, getTopPlayers, type RankedPlayer } from "@/lib/queries";
 import { getPublicCoaches, type CoachSummary } from "@/lib/server/coaches";
 import { HeroAI } from "./HeroAI";
+import { BpsSection } from "./BpsSection";
+import { getQuotaCounts } from "@/lib/server/bps";
 import { HSlider } from "./HSlider";
 import { LiveStrip } from "./LiveStrip";
 import { AboutBasecamp, Capabilities, CtaBand, HowItWorks } from "./StaticSections";
@@ -25,11 +27,14 @@ export async function HomeV2() {
     getPublicCoaches(),
     getTopPlayers("M", 5),
   ]);
+  // Quota for the BPS promo; a database hiccup just shows 0 instead of breaking the homepage.
+  const bpsCounts = await getQuotaCounts().catch(() => ({}));
   const thisWeek = agenda.items.filter((it) => it.status !== "finished").slice(0, 3);
 
   return (
     <PublicShell>
       <HeroAI />
+      <BpsSection counts={bpsCounts} />
       <Capabilities />
       <LiveStrip initial={live} />
 

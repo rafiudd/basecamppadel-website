@@ -7,11 +7,22 @@ import { MountainMark } from "./Logo";
 import { BASECAMP_AI_HREF } from "@/lib/config";
 import { Avatar } from "./ui/Avatar";
 import { useAccountChip } from "./account/useAccountChip";
+import { BPS } from "@/content/bps2027";
+import { bpsSeasonActive, openEdition } from "@/lib/bps";
 
 function MenuIcon({ children }: { children: React.ReactNode }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {children}
+    </svg>
+  );
+}
+
+function TrophyGlyph({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0Z" />
+      <path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4" />
     </svg>
   );
 }
@@ -146,6 +157,10 @@ export function Nav() {
   const pathname = usePathname();
   const account = useAccountChip();
   const aiActive = BASECAMP_AI_HREF === "/" ? pathname === "/" : pathname.startsWith(BASECAMP_AI_HREF);
+  // BPS link shows for the whole season; the "Daftar Series" button only while an edition takes sign-ups.
+  const bpsOn = bpsSeasonActive();
+  const bpsOpen = Boolean(openEdition());
+  const bpsActive = pathname.startsWith(BPS.path);
 
   return (
     <>
@@ -170,6 +185,12 @@ export function Nav() {
             Basecamp AI
             <span className="px-1.5 py-px rounded-full bg-volt text-ink text-3xs font-bold">BARU</span>
           </Link>
+          {bpsOn && (
+            <Link href={BPS.path} aria-current={bpsActive ? "page" : undefined} className={`${pillBase} ${pillState(bpsActive)}`}>
+              Basecamp Padel Series
+              {bpsOpen && <span className="h-1.5 w-1.5 rounded-full bg-coral" aria-hidden="true" />}
+            </Link>
+          )}
           <Link
             href="/leaderboard"
             aria-current={pathname.startsWith("/leaderboard") ? "page" : undefined}
@@ -179,7 +200,16 @@ export function Nav() {
           </Link>
         </div>
 
-        <div className="flex items-center">
+        <div className="flex items-center gap-2">
+          {bpsOpen && !bpsActive && (
+            <Link
+              href={`${BPS.path}#daftar`}
+              className="flex items-center gap-1.5 h-[42px] px-4 no-underline bg-yellow text-indigo font-bold text-sm rounded-full whitespace-nowrap transition-transform hover:scale-[1.02] active:scale-[0.98]"
+            >
+              <TrophyGlyph />
+              Daftar Series
+            </Link>
+          )}
           {account ? (
             <Link
               href={account.href}
@@ -225,6 +255,15 @@ export function Nav() {
         </Link>
 
         <div className="flex items-center gap-2">
+          {bpsOpen && !bpsActive && (
+            <Link
+              href={`${BPS.path}#daftar`}
+              className="flex items-center gap-1 h-8 px-3 no-underline bg-yellow text-indigo font-bold text-xs rounded-full whitespace-nowrap active:scale-95"
+            >
+              <TrophyGlyph size={14} />
+              Daftar Series
+            </Link>
+          )}
           <Link
             href={account?.href ?? (account === null ? `/masuk?next=${encodeURIComponent(pathname)}` : "/akun")}
             title={account?.isStaff ? "Buka halaman admin" : "Akun saya"}

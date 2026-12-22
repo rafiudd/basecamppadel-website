@@ -50,6 +50,14 @@ export function editionState(e: BpsEdition, counts: BpsQuotaCounts, category?: B
   return "open";
 }
 
+/** The edition taking sign-ups right now (first by date), if any. Drives the site-wide BPS promos. */
+export const openEdition = (counts: BpsQuotaCounts = {}, now: Date = new Date()) =>
+  BPS.editions.find((e) => e.series && editionState(e, counts, undefined, now) === "open");
+
+/** The series is still running: an edition isn't closed and its date is today, later, or not set yet. */
+export const bpsSeasonActive = (now: Date = new Date()) =>
+  BPS.editions.some((e) => e.status !== "closed" && (!e.date || e.date >= todayWib(now)));
+
 export const EDITION_STATE_LABEL: Record<BpsEditionState, string> = {
   open: "Pendaftaran dibuka",
   soon: "Segera hadir",

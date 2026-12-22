@@ -28,7 +28,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { href: "/admin/liga", label: "Liga", icon: <BracketIcon /> },
       { href: "/admin/live", label: "Live", icon: <PlayIcon /> },
       { href: "/admin/keuangan", label: "Keuangan", icon: <WalletIcon /> },
-      { href: "/admin/bps", label: "BPS 2027", icon: <StarIcon /> },
+      { href: "/admin/bps", label: "Padel Series 2027", icon: <StarIcon /> },
     ],
   },
   {
@@ -72,7 +72,7 @@ export const MOBILE_NAV: AdminNavItem[] = [
 export const MOBILE_NAV_MORE: AdminNavItem[] = [
   { href: "/admin/live", label: "Live", icon: <PlayIcon /> },
   { href: "/admin/keuangan", label: "Keuangan", icon: <WalletIcon /> },
-  { href: "/admin/bps", label: "BPS 2027", icon: <StarIcon /> },
+  { href: "/admin/bps", label: "Padel Series 2027", icon: <StarIcon /> },
   { href: "/admin/coaching", label: "Coaching", icon: <CoachingIcon /> },
   { href: "/admin/point", label: "Poin", icon: <StarIcon /> },
   { href: "/admin/venues", label: "Venue", icon: <PinIcon /> },
