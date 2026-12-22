@@ -23,7 +23,7 @@ export function PushNotifPermission() {
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
-    if (pathname?.startsWith("/overlay")) return;
+    if ((pathname?.startsWith("/overlay") || pathname?.startsWith("/bps"))) return;
     // Don't show if push is unsupported
     if (!("PushManager" in window) || !("serviceWorker" in navigator)) {
       setStatus("unsupported");
@@ -122,7 +122,7 @@ export function PushNotifPermission() {
     setIsVisible(false);
   };
 
-  if (pathname?.startsWith("/overlay") || !isVisible || status === "unsupported" || status === "granted" || status === "denied") {
+  if ((pathname?.startsWith("/overlay") || pathname?.startsWith("/bps")) || !isVisible || status === "unsupported" || status === "granted" || status === "denied") {
     return null;
   }
 

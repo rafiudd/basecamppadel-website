@@ -47,3 +47,5 @@ next-env.d.ts
 /docs/UI
 /docs/kelas/screenshots
 certificates
+# Local AI proof-of-concept (venv, model weights)
+poc-ai/
