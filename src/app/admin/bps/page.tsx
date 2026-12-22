@@ -179,15 +179,20 @@ function RegistrationCard({ r }: { r: BpsRegistrationRow }) {
         </div>
         <div className="text-right">
           <div className="font-display text-xl font-bold text-snow">{rupiah(r.amount)}</div>
-          <a href={`/api/admin/bps/proof/${r.proof_id}`} target="_blank" rel="noopener" className="text-sm font-semibold text-coral-soft underline">
-            Lihat bukti transfer
-          </a>
+          {r.proof_id && (
+            <a href={`/api/admin/bps/proof/${r.proof_id}`} target="_blank" rel="noopener" className="text-sm font-semibold text-coral-soft underline">
+              Lihat bukti transfer
+            </a>
+          )}
         </div>
       </div>
       <div className="mt-3 grid gap-2 md:grid-cols-2">
         {r.players.map((p, i) => (
           <div key={i} className="rounded-tile bg-ink-2 p-3 text-sm">
-            <div className="font-semibold text-snow">{p.full_name}</div>
+            <div className="flex items-center gap-2 font-semibold text-snow">
+              {p.full_name}
+              {p.member && <Badge tone="blue">Member · cek 3x main</Badge>}
+            </div>
             <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-snow/70">
               <a href={`https://wa.me/${p.whatsapp}`} target="_blank" rel="noopener noreferrer" className="underline">+{p.whatsapp}</a>
               <a href={`https://instagram.com/${p.instagram}`} target="_blank" rel="noopener noreferrer" className="underline">@{p.instagram}</a>

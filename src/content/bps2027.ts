@@ -165,6 +165,9 @@ export const BPS = {
 
   fee: {
     perPerson: 200_000,
+    /** Member Basecamp = sudah main minimal 3x di Basecamp Padel. Diklaim di form, dicek panitia saat verifikasi. */
+    memberPerPerson: 175_000,
+    memberRule: "Member = sudah main minimal 3x di Basecamp Padel",
     note: "Per orang, per edisi. Berlaku juga untuk Hari Bronze.",
   },
 
@@ -190,8 +193,6 @@ export const BPS = {
   registration: {
     deadlineNote: "Pendaftaran ditutup H-7 tiap edisi atau saat kuota penuh.",
     agreement: "Saya setuju dengan peraturan turnamen & level yang saya isi sesuai kemampuan saya.",
-    /** Maks. ukuran bukti transfer setelah dikompres di HP (byte). */
-    proofMaxBytes: 900_000,
   },
 
   venue: {
@@ -235,6 +236,8 @@ export const BPS = {
     { q: "Boleh ganti partner di edisi berikutnya?", a: "Boleh. Tapi kalau kalian sudah juara di satu edisi, di edisi berikutnya wajib ganti pasangan." },
     { q: "Telat datang atau tidak hadir?", a: "Toleransi 10 menit dari jadwal match. Lewat dari itu, pasangan dianggap kalah WO." },
     { q: "Pembatalan & refund?", a: "Biaya bisa di-refund kalau pendaftaran ditolak panitia karena tidak sesuai kualifikasi level." },
+    { q: "Kapan bayarnya?", a: "Setelah daftar, panitia cek data kalian dan mengabari lewat WhatsApp. Setelah disetujui, baru transfer ke rekening BCA panitia. Belum perlu bayar saat mengisi form." },
+    { q: "Ada harga member?", a: "Ada. Member Basecamp (sudah main minimal 3x di Basecamp Padel) cukup bayar Rp175rb per orang, jadi Rp350rb per pasangan per edisi. Hemat Rp25rb per orang. Centang \"Member Basecamp\" di form; panitia cek saat verifikasi." },
     { q: "Nonton gratis?", a: "Gratis! Ajak keluarga & teman buat dukung langsung di venue, atau nonton live di YouTube Basecamp Padel." },
     { q: "Dress code & bola?", a: "Pakai sepatu padel/tenis. Bola disediakan panitia." },
   ],

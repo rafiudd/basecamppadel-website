@@ -14,6 +14,8 @@ export type BpsPlayerInput = {
   level: string;
   experience: "yes" | "no" | "";
   experienceDetail: string;
+  /** Claims the member price (played 3x+ at Basecamp); the committee checks it when verifying. */
+  member: boolean;
 };
 
 export type BpsRegistrationInput = {
@@ -66,8 +68,12 @@ export const EDITION_STATE_LABEL: Record<BpsEditionState, string> = {
 };
 
 /** Per pair, for every edition picked. */
-export const pairFee = () => BPS.fee.perPerson * 2;
-export const totalFee = (editionCount: number) => pairFee() * editionCount;
+/** Fee for one player per edition: member price for Basecamp members (played 3x+), else the normal price. */
+export const personFee = (member = false) => (member ? BPS.fee.memberPerPerson : BPS.fee.perPerson);
+/** One pair, one edition. `members` = which of the two players claim the member price. */
+export const pairFee = (members: readonly boolean[] = [false, false]) => personFee(members[0]) + personFee(members[1]);
+export const totalFee = (editionCount: number, members: readonly boolean[] = [false, false]) => pairFee(members) * editionCount;
+export const memberDiscount = () => BPS.fee.perPerson - BPS.fee.memberPerPerson;
 
 export function totalPrizeMoney(): number {
   const cats = BPS.categories.length;
@@ -191,9 +197,9 @@ export function whatsappConfirmUrl(r: { code: string; teamName: string; players:
     `Pemain: ${r.players.map((p) => p.fullName.trim()).join(" & ")}`,
     `Kategori: ${categoryLabel(r.category)}`,
     `Edisi: ${editionsLabel(r.editions)}`,
-    `Total transfer: ${rupiah(r.amount)}`,
+    `Biaya: ${rupiah(r.amount)}`,
     ``,
-    `Mohon dicek bukti transfernya ya. Terima kasih!`,
+    `Mohon dicek ya, saya transfer setelah disetujui. Terima kasih!`,
   ];
   return `https://wa.me/${BPS.contact.whatsapp}?text=${encodeURIComponent(lines.join("\n"))}`;
 }

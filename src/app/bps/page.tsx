@@ -147,7 +147,8 @@ function Hero() {
           <div className="px-4">
             <dt className="text-3xs font-bold uppercase tracking-tag text-snow/60">Biaya</dt>
             <dd className="font-display text-xl font-bold leading-tight sm:text-2xl">{rupiahShort(BPS.fee.perPerson)}</dd>
-            <dd className="text-2xs text-snow/60">/orang, + jersey</dd>
+            <dd className="text-2xs text-snow/60">/orang + jersey</dd>
+            <dd className="text-2xs font-semibold text-yellow">Member {rupiahShort(BPS.fee.memberPerPerson)}</dd>
           </div>
           <div className="px-4">
             <dt className="text-3xs font-bold uppercase tracking-tag text-snow/60">Kuota</dt>

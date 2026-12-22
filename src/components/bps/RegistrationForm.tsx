@@ -11,7 +11,10 @@ import {
   modelsFor,
   pairLabel,
   quotaKey,
+  memberDiscount,
+  pairFee,
   rupiah,
+  rupiahShort,
   totalFee,
   validateRegistration,
   whatsappConfirmUrl,
@@ -38,31 +41,6 @@ function FieldError({ msg, id }: { msg?: string; id: string }) {
   );
 }
 
-/** Downscale a photo in the browser until it fits under `maxBytes` (JPEG). Screenshots stay sharp enough to read. */
-async function compressImage(file: File, maxBytes: number): Promise<File> {
-  if (file.size <= maxBytes && ["image/jpeg", "image/webp"].includes(file.type)) return file;
-  const bitmap = await createImageBitmap(file).catch(() => null);
-  if (!bitmap) return file;
-  let maxSide = 1800;
-  let quality = 0.82;
-  for (let i = 0; i < 6; i++) {
-    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return file;
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", quality));
-    if (blob && blob.size <= maxBytes) return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
-    maxSide = Math.round(maxSide * 0.8);
-    quality = Math.max(0.6, quality - 0.06);
-  }
-  return file;
-}
-
 function readInput(fd: FormData): BpsRegistrationInput {
   const s = (k: string) => String(fd.get(k) ?? "");
   const player = (i: number): BpsPlayerInput => ({
@@ -75,6 +53,7 @@ function readInput(fd: FormData): BpsRegistrationInput {
     level: s(`p${i}.level`),
     experience: ((v) => (v === "yes" || v === "no" ? v : ""))(s(`p${i}.experience`)),
     experienceDetail: s(`p${i}.experienceDetail`).trim(),
+    member: fd.get(`p${i}.member`) === "on",
   });
   const c = s("category");
   return {
@@ -86,7 +65,7 @@ function readInput(fd: FormData): BpsRegistrationInput {
   };
 }
 
-function PlayerFields({ i, errors, editions, category }: { i: 0 | 1; errors: BpsErrors; editions: BpsEditionKey[]; category: BpsCategoryKey | "" }) {
+function PlayerFields({ i, errors, editions, category, member, onMember }: { i: 0 | 1; errors: BpsErrors; editions: BpsEditionKey[]; category: BpsCategoryKey | ""; member: boolean; onMember: (v: boolean) => void }) {
   const [experience, setExperience] = useState<"" | "yes" | "no">("");
   const [jerseyName, setJerseyName] = useState("");
   const f = (k: string) => `p${i}.${k}`;
@@ -186,6 +165,18 @@ function PlayerFields({ i, errors, editions, category }: { i: 0 | 1; errors: Bps
             </div>
           )}
         </div>
+        <label
+          className={`col-span-2 flex cursor-pointer items-start gap-3 rounded-tile border p-3 transition ${member ? "border-win bg-win/10" : "border-indigo/15 bg-white"}`}
+        >
+          <input type="checkbox" name={f("member")} checked={member} onChange={(e) => onMember(e.target.checked)} className="mt-0.5 h-5 w-5 flex-none accent-[#2E9E5B]" />
+          <span className="min-w-0">
+            <span className="block font-semibold">
+              Member Basecamp · {rupiahShort(BPS.fee.memberPerPerson)}{" "}
+              <span className="font-normal text-indigo/55 line-through">{rupiahShort(BPS.fee.perPerson)}</span>
+            </span>
+            <span className="block text-sm text-indigo/65">Sudah main minimal 3x di Basecamp Padel. Panitia cek saat verifikasi.</span>
+          </span>
+        </label>
       </div>
     </fieldset>
   );
@@ -202,11 +193,11 @@ function Success({ state, onAgain }: { state: Extract<BpsSubmitState, { ok: true
       <div className="inline-flex rounded-full bg-yellow px-3 py-1 text-xs font-bold uppercase tracking-caps text-indigo">Pendaftaran terkirim</div>
       <h3 className="mt-4 font-display text-3xl font-bold leading-tight">Terima kasih, {pairLabel(state.teamName, state.players)}!</h3>
       <p className="mt-3 text-snow/80">
-        Data & bukti transfer kalian sudah kami terima. Panitia akan cek dan mengonfirmasi lewat WhatsApp. Biar lebih cepat, kirim konfirmasi sekarang:
+        Data kalian sudah kami terima. Panitia akan cek dan mengabari lewat WhatsApp; setelah disetujui, baru transfer biayanya. Biar lebih cepat, kirim konfirmasi sekarang:
       </p>
       <dl className="mt-5 grid gap-3 rounded-card bg-white/5 p-4 text-sm sm:grid-cols-2">
         <div><dt className="text-snow/55">Kode pendaftaran</dt><dd className="font-display text-xl font-bold text-yellow">{state.code}</dd></div>
-        <div><dt className="text-snow/55">Total transfer</dt><dd className="font-display text-xl font-bold">{rupiah(state.amount)}</dd></div>
+        <div><dt className="text-snow/55">Biaya (setelah disetujui)</dt><dd className="font-display text-xl font-bold">{rupiah(state.amount)}</dd></div>
         <div><dt className="text-snow/55">Kategori</dt><dd className="font-semibold">{categoryLabel(state.category)}</dd></div>
         <div><dt className="text-snow/55">Edisi</dt><dd className="font-semibold">{editionsLabel(state.editions)}</dd></div>
       </dl>
@@ -251,9 +242,8 @@ export function RegistrationForm({ counts }: { counts: BpsQuotaCounts }) {
   const [state, formAction, pending] = useActionState(submitBpsRegistration, null);
   const [editions, setEditions] = useState<BpsEditionKey[]>(INITIAL_EDITIONS);
   const [category, setCategory] = useState<BpsCategoryKey | "">("");
+  const [members, setMembers] = useState<[boolean, boolean]>([false, false]);
   const [clientErrors, setClientErrors] = useState<BpsErrors>({});
-  const [proof, setProof] = useState<{ file: File; preview: string } | null>(null);
-  const [proofBusy, setProofBusy] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const [dismissed, setDismissed] = useState<BpsSubmitState | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -290,7 +280,7 @@ export function RegistrationForm({ counts }: { counts: BpsQuotaCounts }) {
           setDismissed(state);
           setEditions(INITIAL_EDITIONS);
           setCategory("");
-          setProof(null);
+          setMembers([false, false]);
           setClientErrors({});
           setFormKey((k) => k + 1);
         }}
@@ -298,31 +288,16 @@ export function RegistrationForm({ counts }: { counts: BpsQuotaCounts }) {
     );
   }
 
-  const total = totalFee(picked.length);
-
-  async function onProof(file: File | undefined) {
-    if (!file) return setProof(null);
-    setProofBusy(true);
-    try {
-      const small = await compressImage(file, BPS.registration.proofMaxBytes);
-      setProof({ file: small, preview: URL.createObjectURL(small) });
-      setClientErrors((cur) => Object.fromEntries(Object.entries(cur).filter(([k]) => k !== "proof")));
-    } finally {
-      setProofBusy(false);
-    }
-  }
+  const total = totalFee(picked.length, members);
+  const memberCount = members.filter(Boolean).length;
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    fd.delete("proofPicker");
     const errs = validateRegistration(readInput(fd), counts);
-    if (!proof) errs.proof = "Upload bukti transfer.";
-    else if (proof.file.size > BPS.registration.proofMaxBytes) errs.proof = "Foto terlalu besar, coba foto lain atau screenshot.";
     setDismissed(state);
     setClientErrors(errs);
     if (Object.keys(errs).length) return;
-    fd.set("proof", proof!.file);
     startTransition(() => formAction(fd));
   }
 
@@ -397,17 +372,31 @@ export function RegistrationForm({ counts }: { counts: BpsQuotaCounts }) {
         <FieldError id="teamName-err" msg={errors.teamName} />
       </div>
 
-      <PlayerFields i={0} errors={errors} editions={picked} category={category} />
-      <PlayerFields i={1} errors={errors} editions={picked} category={category} />
+      {([0, 1] as const).map((i) => (
+        <PlayerFields
+          key={i}
+          i={i}
+          errors={errors}
+          editions={picked}
+          category={category}
+          member={members[i]}
+          onMember={(v) => setMembers((m) => (i === 0 ? [v, m[1]] : [m[0], v]))}
+        />
+      ))}
 
-      <section aria-labelledby="f-pay" className="rounded-panel bg-indigo p-5 text-snow sm:p-6" data-error={errors.proof ? true : undefined}>
-        <h3 id="f-pay" className="font-display text-lg font-bold">6. Pembayaran</h3>
+      <section aria-labelledby="f-pay" className="rounded-panel bg-indigo p-5 text-snow sm:p-6">
+        <h3 id="f-pay" className="font-display text-lg font-bold">6. Biaya & pembayaran</h3>
         <div className="mt-3 flex items-end justify-between gap-4 border-b border-white/10 pb-4">
           <div className="text-sm text-snow/70">
-            {picked.length ? `${rupiah(BPS.fee.perPerson * 2)} × ${picked.length} edisi` : "Pilih edisi dulu"}
+            {picked.length ? `${rupiah(pairFee(members))} × ${picked.length} edisi` : "Pilih edisi dulu"}
+            {memberCount > 0 && (
+              <div className="mt-0.5 text-win-soft">
+                Diskon member {rupiahShort(memberDiscount())} × {memberCount} orang{picked.length > 1 ? " per edisi" : ""}
+              </div>
+            )}
           </div>
           <div className="text-right">
-            <div className="text-2xs uppercase tracking-caps text-snow/55">Total transfer</div>
+            <div className="text-2xs uppercase tracking-caps text-snow/55">Total biaya</div>
             <div className="font-display text-3xl font-bold text-yellow" aria-live="polite">{rupiah(total)}</div>
           </div>
         </div>
@@ -420,21 +409,12 @@ export function RegistrationForm({ counts }: { counts: BpsQuotaCounts }) {
           </dd>
           <dt className="text-snow/55">Atas nama</dt><dd className="font-semibold">{BPS.bank.holder}</dd>
         </dl>
-        <label htmlFor="proofPicker" className="mt-5 flex cursor-pointer flex-col items-center gap-2 rounded-card border-2 border-dashed border-white/25 p-5 text-center hover:border-yellow">
-          {proof ? (
-            // eslint-disable-next-line @next/next/no-img-element -- local blob preview
-            <img src={proof.preview} alt="Pratinjau bukti transfer" className="max-h-56 rounded-tile object-contain" />
-          ) : (
-            <svg viewBox="0 0 24 24" className="h-9 w-9 text-yellow" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5" />
-              <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
-            </svg>
-          )}
-          <span className="font-semibold">{proofBusy ? "Memproses foto…" : proof ? "Ganti bukti transfer" : "Upload bukti transfer"}</span>
-          <span className="text-caption text-snow/55">Foto atau screenshot, JPG/PNG</span>
-          <input id="proofPicker" name="proofPicker" type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => onProof(e.target.files?.[0])} />
-        </label>
-        {errors.proof && <p className="mt-2 text-caption font-medium text-coral-pale">{errors.proof}</p>}
+        <p className="mt-4 flex gap-2.5 rounded-card bg-white/5 p-3.5 text-sm text-snow/80">
+          <svg viewBox="0 0 24 24" className="mt-0.5 h-4 w-4 flex-none text-yellow" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v4h1" />
+          </svg>
+          <span><b className="text-snow">Belum perlu bayar sekarang.</b> Transfer setelah pendaftaran kalian disetujui panitia. Kami kabari lewat WhatsApp.</span>
+        </p>
       </section>
 
       <div data-error={errors.agree ? true : undefined}>
@@ -453,10 +433,10 @@ export function RegistrationForm({ counts }: { counts: BpsQuotaCounts }) {
 
       <button
         type="submit"
-        disabled={pending || proofBusy}
+        disabled={pending}
         className="w-full rounded-full bg-coral px-6 py-4 font-display text-lg font-bold text-white shadow-[0_10px_30px_-10px_rgba(255,90,60,0.7)] transition hover:brightness-105 disabled:opacity-60"
       >
-        {pending ? "Mengirim…" : picked.length ? `Kirim pendaftaran · ${rupiah(total)}` : "Kirim pendaftaran"}
+        {pending ? "Mengirim…" : "Kirim pendaftaran"}
       </button>
       <p className="text-center text-caption text-indigo/55">{BPS.registration.deadlineNote}</p>
     </form>

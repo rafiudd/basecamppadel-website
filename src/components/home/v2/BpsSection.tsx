@@ -47,6 +47,7 @@ export function BpsSection({ counts }: { counts: BpsQuotaCounts }) {
                 <dt className="text-3xs font-bold uppercase tracking-tag text-snow/60">Biaya</dt>
                 <dd className="m-0 font-display text-lg font-bold md:text-xl">{rupiahShort(BPS.fee.perPerson)}</dd>
                 <dd className="m-0 text-2xs text-snow/60">/orang + jersey</dd>
+                <dd className="m-0 text-2xs font-semibold text-yellow">Member {rupiahShort(BPS.fee.memberPerPerson)}</dd>
               </div>
               <div className="px-3 md:px-4">
                 <dt className="text-3xs font-bold uppercase tracking-tag text-snow/60">{next.label}</dt>

@@ -30,6 +30,7 @@ const player = (over = {}) => ({
   level: "Beginner",
   experience: "no",
   experienceDetail: "",
+  member: false,
   ...over,
 });
 const input = (over = {}) => ({
@@ -50,6 +51,10 @@ test("angka di brief: total hadiah Rp37 jt dan 448 jersey", () => {
 test("biaya: Rp400.000 per pasangan × jumlah edisi", () => {
   assert.equal(totalFee(1), 400_000);
   assert.equal(totalFee(3), 1_200_000);
+  // Basecamp members (played 3x+) pay 175k: one member saves 25k, both save 50k per edition.
+  assert.equal(totalFee(1, [true, false]), 375_000);
+  assert.equal(totalFee(1, [true, true]), 350_000);
+  assert.equal(totalFee(2, [true, true]), 700_000);
 });
 
 test("rupiahShort", () => {
