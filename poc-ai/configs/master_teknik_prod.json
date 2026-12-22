@@ -1,0 +1,515 @@
+{
+  "exportedAt": "2026-12-04T03:32:30.374Z",
+  "sourceDb": "PROD",
+  "readOnlyVerified": true,
+  "counts": {
+    "totalActiveSkills": 41,
+    "teknik": 25,
+    "in_game": 16,
+    "venues": 7,
+    "courts": 20
+  },
+  "skills": [
+    {
+      "id": "197fc7f7-c516-441a-83c7-318a3c3eb232",
+      "type": "teknik",
+      "category": "Groundstroke",
+      "name": "Forehand",
+      "sort_order": 1,
+      "active": true
+    },
+    {
+      "id": "0c0f7d99-6843-4eb0-b878-71d385c5d5d9",
+      "type": "teknik",
+      "category": "Groundstroke",
+      "name": "Backhand",
+      "sort_order": 2,
+      "active": true
+    },
+    {
+      "id": "1c1d49c0-0c36-4afc-b93b-e273091b4059",
+      "type": "teknik",
+      "category": "Servis & return",
+      "name": "Servis",
+      "sort_order": 3,
+      "active": true
+    },
+    {
+      "id": "60660fde-fec1-4ad7-890e-1b38e6465c83",
+      "type": "teknik",
+      "category": "Servis & return",
+      "name": "Return servis",
+      "sort_order": 4,
+      "active": true
+    },
+    {
+      "id": "2bfbe72b-03fb-4ece-9011-39bebea6609a",
+      "type": "teknik",
+      "category": "Di net",
+      "name": "Volley FH",
+      "sort_order": 5,
+      "active": true
+    },
+    {
+      "id": "afca4b10-6aa7-4275-92e7-fc25753f73b4",
+      "type": "teknik",
+      "category": "Di net",
+      "name": "Volley BH",
+      "sort_order": 6,
+      "active": true
+    },
+    {
+      "id": "97266c34-b470-4170-995e-1a182377cf21",
+      "type": "teknik",
+      "category": "Di net",
+      "name": "Block",
+      "sort_order": 7,
+      "active": true
+    },
+    {
+      "id": "c5047944-c6e7-4506-8bd5-1fe35fbd2489",
+      "type": "teknik",
+      "category": "Di net",
+      "name": "Dejada (drop volley)",
+      "sort_order": 8,
+      "active": true
+    },
+    {
+      "id": "f3142ada-012a-4806-8f40-3f298fe2e76c",
+      "type": "teknik",
+      "category": "Overhead",
+      "name": "Bandeja",
+      "sort_order": 9,
+      "active": true
+    },
+    {
+      "id": "d545e37e-143d-48b5-a1f5-8a6c89994f6b",
+      "type": "teknik",
+      "category": "Overhead",
+      "name": "Víbora",
+      "sort_order": 10,
+      "active": true
+    },
+    {
+      "id": "9e6f3f3e-cc20-4e5e-8547-2de592d21d06",
+      "type": "teknik",
+      "category": "Overhead",
+      "name": "Smash datar",
+      "sort_order": 11,
+      "active": true
+    },
+    {
+      "id": "087d60ae-b532-4832-a54b-232171100bba",
+      "type": "teknik",
+      "category": "Overhead",
+      "name": "Smash x3 / x4",
+      "sort_order": 12,
+      "active": true
+    },
+    {
+      "id": "ef443e10-0f5f-45d9-9a13-8cef9caf116b",
+      "type": "teknik",
+      "category": "Overhead",
+      "name": "Rulo",
+      "sort_order": 13,
+      "active": true
+    },
+    {
+      "id": "6dc8f87f-5591-484b-b995-309b6ba213c9",
+      "type": "teknik",
+      "category": "Overhead",
+      "name": "Gancho",
+      "sort_order": 14,
+      "active": true
+    },
+    {
+      "id": "4adbc622-05b8-40c3-bcae-06b418358967",
+      "type": "teknik",
+      "category": "Kaca / dinding",
+      "name": "Backwall FH",
+      "sort_order": 15,
+      "active": true
+    },
+    {
+      "id": "0117cdda-3d01-4d7c-959d-e8a363f93df1",
+      "type": "teknik",
+      "category": "Kaca / dinding",
+      "name": "Backwall BH",
+      "sort_order": 16,
+      "active": true
+    },
+    {
+      "id": "e347e520-85ae-4365-afc0-8af68139297a",
+      "type": "teknik",
+      "category": "Kaca / dinding",
+      "name": "Double glass",
+      "sort_order": 17,
+      "active": true
+    },
+    {
+      "id": "e8238172-20d8-4bf5-b6ac-471a687b1882",
+      "type": "teknik",
+      "category": "Kaca / dinding",
+      "name": "Side wall",
+      "sort_order": 18,
+      "active": true
+    },
+    {
+      "id": "c3df460f-6b55-40de-b8a2-a0b3c2a313a2",
+      "type": "teknik",
+      "category": "Kaca / dinding",
+      "name": "Bajada",
+      "sort_order": 19,
+      "active": true
+    },
+    {
+      "id": "7d316cd0-0600-464c-8e1b-6683e6d27289",
+      "type": "teknik",
+      "category": "Kaca / dinding",
+      "name": "Contrapared",
+      "sort_order": 20,
+      "active": true
+    },
+    {
+      "id": "52826e9e-e150-4ad7-a959-34fad7c28ae3",
+      "type": "teknik",
+      "category": "Pukulan variasi",
+      "name": "Lob",
+      "sort_order": 21,
+      "active": true
+    },
+    {
+      "id": "bedee3f4-0303-46c0-b524-3e90af5be07d",
+      "type": "teknik",
+      "category": "Pukulan variasi",
+      "name": "Chiquita",
+      "sort_order": 22,
+      "active": true
+    },
+    {
+      "id": "27538591-6f9c-4e11-8c1e-52cb315a5be5",
+      "type": "teknik",
+      "category": "Pukulan variasi",
+      "name": "Passing shot",
+      "sort_order": 23,
+      "active": true
+    },
+    {
+      "id": "c1a90f3a-8f0b-475e-88c0-f2c8f0836173",
+      "type": "in_game",
+      "category": "Taktik & strategi",
+      "name": "Positioning",
+      "sort_order": 24,
+      "active": true
+    },
+    {
+      "id": "304f99e2-c6c7-4083-8a78-b02479bb3f30",
+      "type": "in_game",
+      "category": "Taktik & strategi",
+      "name": "Transisi nyerang ↔ bertahan",
+      "sort_order": 25,
+      "active": true
+    },
+    {
+      "id": "b745273b-59d9-47a6-8a21-191f4280950c",
+      "type": "in_game",
+      "category": "Taktik & strategi",
+      "name": "Pemilihan pukulan",
+      "sort_order": 26,
+      "active": true
+    },
+    {
+      "id": "9924b7dd-d89b-4f60-a5ab-03ba7fad1d7e",
+      "type": "in_game",
+      "category": "Taktik & strategi",
+      "name": "Merebut & jaga net",
+      "sort_order": 27,
+      "active": true
+    },
+    {
+      "id": "a053b966-855a-4b82-a494-2f9013d0f0e6",
+      "type": "in_game",
+      "category": "Taktik & strategi",
+      "name": "Baca permainan lawan",
+      "sort_order": 28,
+      "active": true
+    },
+    {
+      "id": "6378596b-171b-42d9-9e86-b795993b30d3",
+      "type": "in_game",
+      "category": "Taktik & strategi",
+      "name": "Variasi tempo",
+      "sort_order": 29,
+      "active": true
+    },
+    {
+      "id": "44672758-bb89-4c29-9754-2537e13ed9e1",
+      "type": "in_game",
+      "category": "Kerja sama",
+      "name": "Komunikasi partner",
+      "sort_order": 30,
+      "active": true
+    },
+    {
+      "id": "97f07cd3-3ce7-4517-a9e2-076222f3e1f2",
+      "type": "in_game",
+      "category": "Kerja sama",
+      "name": "Gerak bareng partner",
+      "sort_order": 31,
+      "active": true
+    },
+    {
+      "id": "07807d0e-5e6c-4432-9b22-8b8ec84515fe",
+      "type": "in_game",
+      "category": "Kerja sama",
+      "name": "Bola tengah",
+      "sort_order": 32,
+      "active": true
+    },
+    {
+      "id": "77a8d0fb-1077-4a43-a581-a88ddfdb5ca4",
+      "type": "in_game",
+      "category": "Mental",
+      "name": "Tenang di poin penting",
+      "sort_order": 33,
+      "active": true
+    },
+    {
+      "id": "834d7aa7-ab9b-482a-b78e-4d3989ee8b90",
+      "type": "in_game",
+      "category": "Mental",
+      "name": "Fokus & konsisten",
+      "sort_order": 34,
+      "active": true
+    },
+    {
+      "id": "a724a214-1943-480e-bd6e-dcde44b09a53",
+      "type": "in_game",
+      "category": "Mental",
+      "name": "Bangkit saat ketinggalan",
+      "sort_order": 35,
+      "active": true
+    },
+    {
+      "id": "191ded0b-412e-4988-bc4b-d4ba716fcc1b",
+      "type": "in_game",
+      "category": "Mental",
+      "name": "Sportivitas",
+      "sort_order": 36,
+      "active": true
+    },
+    {
+      "id": "635e81a6-1147-4b7b-8d47-3b44a2e46379",
+      "type": "in_game",
+      "category": "Fisik",
+      "name": "Footwork / split-step",
+      "sort_order": 37,
+      "active": true
+    },
+    {
+      "id": "538a5d2b-f811-4ec7-87c1-a4c2496a540a",
+      "type": "in_game",
+      "category": "Fisik",
+      "name": "Kelincahan & reaksi",
+      "sort_order": 38,
+      "active": true
+    },
+    {
+      "id": "d7277385-e6ce-4f35-8ad6-e557f7c039c8",
+      "type": "in_game",
+      "category": "Fisik",
+      "name": "Stamina",
+      "sort_order": 39,
+      "active": true
+    },
+    {
+      "id": "b79f26b4-7a33-4d2e-b636-582c07557a70",
+      "type": "teknik",
+      "category": "Groundstroke",
+      "name": "Transisi",
+      "sort_order": 40,
+      "active": true
+    },
+    {
+      "id": "d5c30f41-6ef9-4a1b-a4a6-4375555f98dd",
+      "type": "teknik",
+      "category": "Pertahanan",
+      "name": "Defense",
+      "sort_order": 41,
+      "active": true
+    }
+  ],
+  "venues": [
+    {
+      "id": "2043b401-6922-4857-bab7-27bac43c1d24",
+      "name": "Rita Padel Club",
+      "active": true
+    },
+    {
+      "id": "2dce77d2-569e-4e5e-8810-05f9083cbdb2",
+      "name": "Pine Sports",
+      "active": true
+    },
+    {
+      "id": "cca43a74-54da-45ef-b834-069c605ddbbe",
+      "name": "Social Padel",
+      "active": true
+    },
+    {
+      "id": "eadd7e75-e1b6-42e8-9666-49bab6ff9cc2",
+      "name": "East Padel House",
+      "active": true
+    },
+    {
+      "id": "de39dc0e-58e8-444c-afe6-2f72e41c748a",
+      "name": "Cove Padel",
+      "active": true
+    },
+    {
+      "id": "d8440f44-93ec-4230-b4cf-fea746109e91",
+      "name": "Purwokerto Padel Club",
+      "active": true
+    },
+    {
+      "id": "6336c291-0896-40e0-8697-3e8f556bcd61",
+      "name": "Padel Hubz",
+      "active": true
+    }
+  ],
+  "courts": [
+    {
+      "id": "67aeb600-79e1-4f97-a0b7-37f88f07adc8",
+      "name": "1",
+      "venue_id": "6336c291-0896-40e0-8697-3e8f556bcd61"
+    },
+    {
+      "id": "ccdc9222-68d4-454b-b833-e17efb7b9fe7",
+      "name": "1",
+      "venue_id": "eadd7e75-e1b6-42e8-9666-49bab6ff9cc2"
+    },
+    {
+      "id": "f9baa46b-ca6a-418c-9e51-595c8a94e227",
+      "name": "2",
+      "venue_id": "eadd7e75-e1b6-42e8-9666-49bab6ff9cc2"
+    },
+    {
+      "id": "9d9d1b11-3558-4cff-8d26-3af72f6fa9e3",
+      "name": "3",
+      "venue_id": "eadd7e75-e1b6-42e8-9666-49bab6ff9cc2"
+    },
+    {
+      "id": "791c30f0-1843-4eb7-be13-5355a0385017",
+      "name": "4",
+      "venue_id": "eadd7e75-e1b6-42e8-9666-49bab6ff9cc2"
+    },
+    {
+      "id": "be0649cb-5f2d-4192-9abb-8a90643d2d5a",
+      "name": "Court 3",
+      "venue_id": "de39dc0e-58e8-444c-afe6-2f72e41c748a"
+    },
+    {
+      "id": "635c9267-4583-4b1b-84bd-6b834895c909",
+      "name": "Court Pink",
+      "venue_id": "d8440f44-93ec-4230-b4cf-fea746109e91"
+    },
+    {
+      "id": "02adaef9-13b4-4d50-9f03-0f87e813350e",
+      "name": "Court Hitam",
+      "venue_id": "d8440f44-93ec-4230-b4cf-fea746109e91"
+    },
+    {
+      "id": "611aef72-fd3b-43ae-91ab-829d286c610e",
+      "name": "Court Biru",
+      "venue_id": "d8440f44-93ec-4230-b4cf-fea746109e91"
+    },
+    {
+      "id": "06b5b439-605d-4e67-8515-1f3881c6f27c",
+      "name": "Court 1",
+      "venue_id": "de39dc0e-58e8-444c-afe6-2f72e41c748a"
+    },
+    {
+      "id": "476a32fb-eae7-4022-84ce-981946e135fc",
+      "name": "Court 2",
+      "venue_id": "de39dc0e-58e8-444c-afe6-2f72e41c748a"
+    },
+    {
+      "id": "fd95af5c-5206-4a9c-aeb0-c118fe4e0db2",
+      "name": "Court 2",
+      "venue_id": "6336c291-0896-40e0-8697-3e8f556bcd61"
+    },
+    {
+      "id": "269c7b7b-60e0-446e-b5c7-791a6fd3aacb",
+      "name": "Court Pink",
+      "venue_id": "cca43a74-54da-45ef-b834-069c605ddbbe"
+    },
+    {
+      "id": "174be894-a7c1-4413-a8d2-9f4ddee3f9e7",
+      "name": "Court Biru",
+      "venue_id": "cca43a74-54da-45ef-b834-069c605ddbbe"
+    },
+    {
+      "id": "eb4b97fa-9671-4d56-a4fb-124742074a2c",
+      "name": "Court Ungu",
+      "venue_id": "cca43a74-54da-45ef-b834-069c605ddbbe"
+    },
+    {
+      "id": "0689081f-599c-4063-9ead-6f162394ff14",
+      "name": "Court B",
+      "venue_id": "2dce77d2-569e-4e5e-8810-05f9083cbdb2"
+    },
+    {
+      "name": "Court 1",
+      "venue_id": "2043b401-6922-4857-bab7-27bac43c1d24",
+      "id": "7f2d768c-59e6-4b0a-8a5b-20fca05e5370"
+    },
+    {
+      "name": "Court 2",
+      "venue_id": "2043b401-6922-4857-bab7-27bac43c1d24",
+      "id": "446d42a6-ea25-4060-ade0-8749d5201dba"
+    },
+    {
+      "name": "Court 3",
+      "venue_id": "2043b401-6922-4857-bab7-27bac43c1d24",
+      "id": "d2d6ff10-7095-4a59-afdd-e70e051cf7a8"
+    },
+    {
+      "name": "Court 4",
+      "venue_id": "2043b401-6922-4857-bab7-27bac43c1d24",
+      "id": "bdbf9387-e8f4-48e2-b50b-19b1d3c18891"
+    }
+  ],
+  "recentBattleEvents": [
+    {
+      "title": "BASECAMP BATTLE BERHADIAH 500k",
+      "event_date": "2026-11-06",
+      "slug": "basecamp-battle-berhadiah-500k-dz8q",
+      "type": "mabar",
+      "status": "finished",
+      "id": "f5fdbd16-10ba-4559-8744-ba9a26064c87"
+    },
+    {
+      "title": "BASECAMP BATTLE BERHADIAH 500k",
+      "event_date": "2026-10-30",
+      "slug": "basecamp-battle-berhadiah-500k-lnxl",
+      "type": "mabar",
+      "status": "finished",
+      "id": "80870374-7e6d-482e-8e8b-449746d9cde3"
+    },
+    {
+      "title": "BASECAMP BATTLE BERHADIAH 750k",
+      "event_date": "2026-10-23",
+      "slug": "basecamp-battle-berhadiah-750k-7zbf",
+      "type": "mabar",
+      "status": "draft",
+      "id": "dbf23e87-1eb6-46be-9218-9cc984064f2f"
+    },
+    {
+      "id": "3aac3cc2-63d3-4776-b5fd-55498c6dc575",
+      "slug": "basecamp-battle-berhadiah-500k-pbgn",
+      "type": "mabar",
+      "title": "BASECAMP BATTLE BERHADIAH 500K",
+      "event_date": "2026-10-16",
+      "status": "finished"
+    }
+  ]
+}

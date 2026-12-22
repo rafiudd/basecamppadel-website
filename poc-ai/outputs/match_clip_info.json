@@ -1,0 +1,18 @@
+{
+  "youtube_url": "https://www.youtube.com/watch?v=BMZvTDYtdYs",
+  "youtube_title": "Basecamp Padel Battle At Padel Hubz C2",
+  "upload_date": "2026-11-14",
+  "venue": "Padel Hubz",
+  "court": "Court 2",
+  "match_stream_start_sec": 1790,
+  "match_stream_end_sec": 2385,
+  "match_duration_sec": 595.0,
+  "resolution": "854x480",
+  "fps": 30.0,
+  "total_frames": 17850,
+  "full_match_path": "poc-ai/raw_videos/single_match_full.mp4",
+  "full_match_size_mb": 41.46,
+  "bench_clip_path": "poc-ai/raw_videos/single_match_bench_45s.mp4",
+  "bench_offset_sec": 355,
+  "bench_duration_sec": 45
+}

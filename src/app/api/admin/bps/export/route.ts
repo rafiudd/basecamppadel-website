@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     status: sp.get("status") ?? undefined,
     q: sp.get("q") ?? undefined,
   });
-  const header = ["Kode", "Status", "Didaftarkan (WIB)", "Kategori", "Edisi", "Tim", "Pemain #", "Nama lengkap", "Nama jersey", "WhatsApp", "Instagram", "Model jersey", "Ukuran", "Level", "Pengalaman turnamen", "Total transfer", "Catatan admin"];
+  const header = ["Kode", "Status", "Didaftarkan (WIB)", "Kategori", "Edisi", "Tim", "Pemain #", "Nama lengkap", "Nama jersey", "WhatsApp", "Instagram", "Model jersey", "Ukuran", "Level", "Pengalaman turnamen", "Member", "Biaya", "Catatan admin"];
   const wib = (iso: string) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta", dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
   const lines = rows.flatMap((r) =>
     r.players.map((p, i) => [
@@ -39,6 +39,7 @@ export async function GET(req: NextRequest) {
       p.jersey_size,
       p.level,
       p.tournament_experience ? p.tournament_detail : "Belum pernah",
+      p.member ? "Ya" : "Tidak",
       i === 0 ? String(r.amount) : "",
       r.admin_note,
     ]),

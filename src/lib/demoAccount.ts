@@ -1,3 +1,4 @@
+import type { AiPlayerStats } from "@/lib/basecampAi";
 import type { AwardRow, CoachReport, EventRow, HistoryRow, NextSession } from "@/lib/coachingRules";
 import type { Player, Profile } from "@/lib/database.types";
 
@@ -101,10 +102,55 @@ export const demoHistory: { history: HistoryRow[]; awards: AwardRow[]; events: E
   ],
 };
 
-export const demoRecord = { points: 45, wins: 2, losses: 1 };
+export const demoRecord = { points: 45, wins: 2, losses: 1, rank: 7 };
 
 export const demoNextSession: NextSession = { title: "Mabar with Coach #2", date: "2026-10-26", venue: "Padel Hubz", href: "/jadwal" };
 
 export const demoCandidates: Pick<Player, "id" | "name" | "gender" | "region" | "points" | "photo_url">[] = [
   { id: "demo-legacy", name: "Nadia Putri", gender: "F", region: "Purwokerto", points: 45, photo_url: null },
 ];
+
+/** Sample "Statistik AI" for /akun-demo — the shape the Basecamp AI backend will fill (src/lib/basecampAi.ts). */
+export const demoAiStats: AiPlayerStats = {
+  matchCount: 12,
+  form: [
+    ["2026-09-22", 6.8], ["2026-09-29", 7.2], ["2026-10-06", 7.0], ["2026-10-20", 7.9],
+    ["2026-11-03", 8.3], ["2026-11-10", 7.6], ["2026-11-19", 8.5], ["2026-11-26", 8.1],
+  ].map(([date, rating], i) => ({ matchId: `demo-m${i + 1}`, date: date as string, rating: rating as number, href: "/ai-demo/match" })),
+  shotsOverMatches: 5,
+  shots: [
+    { label: "Points Won", count: 58, displayValue: "58%" },
+    { label: "Winners", count: 72, displayValue: "34" },
+    { label: "Unforced Errors", count: 28, displayValue: "14" },
+    { label: "Shot Accuracy", count: 89, displayValue: "89%" },
+    { label: "Service Points Won", count: 70, displayValue: "70%" },
+    { label: "Net Control", count: 44, displayValue: "44%" },
+  ],
+  pointEfficiency: [
+    { label: "Points Won", value: "58%", pct: 58 },
+    { label: "Winners", value: "34", pct: 72 },
+    { label: "Unforced Errors", value: "14", pct: 28 },
+    { label: "Shot Accuracy", value: "89%", pct: 89 },
+    { label: "Service Points Won", value: "70%", pct: 70 },
+    { label: "Net Control", value: "44%", pct: 44 },
+  ],
+  area: {
+    spots: [
+      { x: 26, y: 60, weight: 0.92 },
+      { x: 38, y: 70, weight: 0.85 },
+      { x: 24, y: 88, weight: 0.9 },
+    ],
+    insights: [
+      { value: "58%", text: "Points Won dari 5 match terakhir" },
+      { value: "44%", text: "Net Control aktif, naik dari 29% bulan lalu" },
+      { value: "13.2 km", text: "total jarak tempuh di 12 match" },
+    ],
+  },
+  clips: [
+    { id: "demo-c1", title: "Poin 6–4 · Smash Winner", date: "2026-11-26", matchLabel: "Match 1", href: "/ai-demo/match" },
+    { id: "demo-c2", title: "Poin 4–2 · Rally 18 shots", date: "2026-11-26", matchLabel: "Match 1", href: "/ai-demo/match" },
+    { id: "demo-c3", title: "Match Point 15–11 · Winner", date: "2026-11-19", matchLabel: "Match 3", href: "/ai-demo/match" },
+  ],
+  totalClips: 47,
+  clipsHref: "/ai-demo/hub",
+};

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { WhatsAppGlyph } from "./RegistrationForm";
+import { WhatsAppGlyph } from "./WhatsAppGlyph";
 
 /** Days/hours/minutes/seconds to `to`. Renders dashes on the server so the HTML matches before hydration. */
 export function Countdown({ to, doneLabel = "Hari ini!" }: { to: string; doneLabel?: string }) {
@@ -57,14 +57,14 @@ export function SectionNav({ links }: { links: { id: string; label: string }[] }
     if (nav && link) nav.scrollTo({ left: link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2, behavior: "smooth" });
   }, [active]);
   return (
-    <nav ref={navRef} aria-label="Bagian halaman" className="relative flex [mask-image:linear-gradient(to_right,transparent,black_14px,black_calc(100%-14px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-1 overflow-x-auto">
+    <nav ref={navRef} aria-label="Bagian halaman" className="relative flex gap-0 [mask-image:linear-gradient(to_right,transparent,black_14px,black_calc(100%-14px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden overflow-x-auto">
       {links.map((l) => (
         <a
           key={l.id}
           href={`#${l.id}`}
           data-nav={l.id}
           aria-current={active === l.id ? "true" : undefined}
-          className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold transition ${active === l.id ? "bg-coral text-white" : "text-snow/75 hover:text-snow"}`}
+          className={`-mb-px whitespace-nowrap border-b-2 px-3 py-3 text-sm font-semibold transition-colors ${active === l.id ? "border-coral text-snow" : "border-transparent text-snow/60 hover:text-snow"}`}
         >
           {l.label}
         </a>

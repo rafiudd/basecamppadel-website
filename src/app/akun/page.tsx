@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getPlayerRank } from "@/lib/queries";
 import { ProfileView, parseTab, type ProfileLevel } from "@/components/account/profile/ProfileView";
 import { signOut } from "@/app/akun/actions";
 import { requireAccount } from "@/lib/account";
@@ -7,7 +8,8 @@ import { LEVEL_DEFINITIONS, LEVEL_PIN, type PlayerLevelName } from "@/lib/coachi
 import { loadCoaching, loadEventHistory, loadNextCoachingSession } from "@/lib/profileData";
 import { getRecommendedClasses } from "@/lib/server/kelas";
 import { getPinMissions } from "@/lib/server/pinJourney";
-import { PIN_JOURNEY_LIVE } from "@/lib/config";
+import { BASECAMP_AI_LIVE, PIN_JOURNEY_LIVE } from "@/lib/config";
+import { loadAiPlayerStats } from "@/lib/server/basecampAiStore";
 
 export const metadata: Metadata = { title: "Profil saya — Basecamp Padel", robots: { index: false } };
 
@@ -35,7 +37,7 @@ export default async function AkunPage({
 
   const [{ data: player }, { data: claimed }, { skills, reports }, history, nextSession] = await Promise.all([
     profile.player_id
-      ? supabase.from("players").select("name, points, wins, losses, level, level_color, level_overridden").eq("id", profile.player_id).maybeSingle()
+      ? supabase.from("players").select("name, gender, active, points, wins, losses, level, level_color, level_overridden").eq("id", profile.player_id).maybeSingle()
       : Promise.resolve({ data: null }),
     profile.claim_player_id
       ? supabase.from("players").select("name").eq("id", profile.claim_player_id).maybeSingle()
@@ -46,9 +48,12 @@ export default async function AkunPage({
   ]);
 
   const level = profileLevel(player, reports.length > 0);
-  const [recommendedClasses, missionsByLevel] = await Promise.all([
+  const [recommendedClasses, missionsByLevel, rank, aiStats] = await Promise.all([
     getRecommendedClasses(supabase, level ? LEVEL_PIN[level.name as PlayerLevelName] : null),
     PIN_JOURNEY_LIVE ? getPinMissions(supabase) : Promise.resolve(undefined),
+    // Same ordering as /leaderboard; inactive players aren't on it, so they get no rank.
+    player?.active ? getPlayerRank(player) : Promise.resolve(null),
+    BASECAMP_AI_LIVE ? loadAiPlayerStats(profile.player_id) : Promise.resolve(null),
   ]);
 
   return (
@@ -72,6 +77,9 @@ export default async function AkunPage({
       playerName={player?.name}
       wins={player?.wins ?? 0}
       losses={player?.losses ?? 0}
+      rank={rank}
+      showAi={BASECAMP_AI_LIVE}
+      aiStats={aiStats}
       basePath="/akun"
       signOutAction={signOut}
     />

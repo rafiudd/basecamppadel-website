@@ -28,6 +28,8 @@ export type BpsPlayerRow = {
   jersey_size: string;
   level: string;
   tournament_experience: boolean;
+  /** Claimed the member price (played 3x+ at Basecamp). Missing on rows from before member pricing. */
+  member?: boolean;
   tournament_detail: string;
 };
 
@@ -41,7 +43,8 @@ export type BpsRegistrationRow = {
   team_name: string;
   players: BpsPlayerRow[];
   amount: number;
-  proof_id: string;
+  /** Older registrations uploaded a transfer proof; payment now happens after approval, so new ones have none. */
+  proof_id: string | null;
   status: BpsStatus;
   admin_note: string;
   created_at: string;
@@ -82,19 +85,11 @@ export async function codeExists(code: string): Promise<boolean> {
   return !!(await (await db()).collection(REG).findOne({ code }, { projection: { _id: 1 } }));
 }
 
-export async function insertRegistration(row: Omit<BpsRegistrationRow, "_id" | "id" | "proof_id" | "created_at" | "updated_at" | "series" | "status" | "admin_note">, proof: { type: string; bytes: Uint8Array }): Promise<BpsRegistrationRow> {
-  const d = await db();
+export async function insertRegistration(row: Omit<BpsRegistrationRow, "_id" | "id" | "proof_id" | "created_at" | "updated_at" | "series" | "status" | "admin_note">): Promise<BpsRegistrationRow> {
   const id = crypto.randomUUID();
-  const proofId = crypto.randomUUID();
   const now = new Date().toISOString();
-  await d.collection(PROOF).insertOne({ _id: proofId as never, id: proofId, registration_id: id, content_type: proof.type, size: proof.bytes.byteLength, data: new Binary(proof.bytes), created_at: now });
-  const doc: BpsRegistrationRow = { ...row, _id: id, id, series: SERIES_KEY, proof_id: proofId, status: "pending", admin_note: "", created_at: now, updated_at: now };
-  try {
-    await d.collection<BpsRegistrationRow>(REG).insertOne(doc);
-  } catch (e) {
-    await d.collection(PROOF).deleteOne({ _id: proofId as never });
-    throw e;
-  }
+  const doc: BpsRegistrationRow = { ...row, _id: id, id, series: SERIES_KEY, proof_id: null, status: "pending", admin_note: "", created_at: now, updated_at: now };
+  await (await db()).collection<BpsRegistrationRow>(REG).insertOne(doc);
   return doc;
 }
 

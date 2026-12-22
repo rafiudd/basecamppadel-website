@@ -24,10 +24,12 @@ import {
 import { LEVEL_PIN, type PlayerLevelName } from "@/lib/coaching";
 import { PIN_MISSIONS, type PinMission } from "@/lib/pinJourney";
 import { StatsTab } from "./StatsTab";
+import { AiStatsCard } from "./AiStatsCard";
+import type { AiPlayerStats } from "@/lib/basecampAi";
 import { NotesTab } from "./NotesTab";
 import { HistoryTab } from "./HistoryTab";
-import { JourneyTab } from "./JourneyTab";
-import { ProfileAvatar } from "../ProfileAvatar";
+import { JourneyTab, pinProgress } from "./JourneyTab";
+import { PlayerHero, type HeroChip, type HeroStat } from "@/components/player/PlayerHero";
 import type { ProfilePin, RecommendedClass } from "./SideCards";
 
 const HAND = { R: "Tangan kanan", L: "Tangan kiri" } as const;
@@ -50,7 +52,7 @@ export function parseTab(tab: string | undefined, showJourney = true): ProfileTa
 
 /** Outline pill on the indigo header ("Edit profil"). */
 const headerButton =
-  "inline-flex w-full md:w-auto items-center justify-center gap-2 min-h-11 px-4 rounded-full border border-snow/35 bg-transparent text-snow font-semibold text-sm no-underline whitespace-nowrap hover:border-volt hover:text-volt";
+  "inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-full border border-snow/35 bg-transparent text-snow font-semibold text-sm no-underline whitespace-nowrap hover:border-volt hover:text-volt";
 
 /** Quiet "Keluar" in the header's bottom-right corner. */
 const signOutButton =
@@ -66,21 +68,6 @@ function SignOutLabel() {
       </svg>
       Keluar
     </>
-  );
-}
-
-/** Header tile value: the pin's color and its name ("Kuning"), or a dash before the first level. */
-function PinValue({ pin }: { pin: ProfilePin | null }) {
-  if (!pin) return <>–</>;
-  return (
-    <span className="inline-flex items-center gap-2 min-w-0">
-      <span
-        aria-hidden
-        className="w-4 h-4 rounded-full flex-none shadow-[inset_0_0_0_1.5px_rgb(251_247_241/0.5)]"
-        style={{ background: pin.color }}
-      />
-      <span className="truncate">{pin.name}</span>
-    </span>
   );
 }
 
@@ -105,10 +92,13 @@ export function ProfileView({
   points,
   wins,
   losses,
+  rank = null,
   playerName,
   basePath,
   banner,
   showJourney = true,
+  showAi = false,
+  aiStats = null,
   missionsByLevel = PIN_MISSIONS,
   signOutAction,
 }: {
@@ -132,12 +122,18 @@ export function ProfileView({
   points: number;
   wins: number;
   losses: number;
+  /** Leaderboard rank (getPlayerRank); null when the account has no ranked player. */
+  rank?: number | null;
   /** players.name, to tell the player's teammate apart in team names ("Nadia / Salsa"). */
   playerName?: string | null;
   basePath: string;
   banner?: React.ReactNode;
   /** Shows the "Journey pin" tab (see PIN_JOURNEY_LIVE) — defaults on so the demo page can skip it. */
   showJourney?: boolean;
+  /** Shows "Statistik AI" on the Statistik tab (BASECAMP_AI_LIVE; the demo always shows it). */
+  showAi?: boolean;
+  /** getAiPlayerStats(); null = nothing recorded yet (empty state). */
+  aiStats?: AiPlayerStats | null;
   /** Missions per level — admin-editable (/admin/coaching/pin-journey), defaults to the hardcoded table. */
   missionsByLevel?: Record<PlayerLevelName, PinMission[]>;
   /** "Keluar", next to "Edit profil" (a server-action form, or a plain link in the demo). */
@@ -155,76 +151,60 @@ export function ProfileView({
   });
 
   const displayName = profile.full_name || profile.nickname; // the design's header shows the full name
-  const chips = [
-    profile.gender === "F" ? "Women" : "Men",
-    profile.region,
-    profile.dominant_hand && HAND[profile.dominant_hand],
-    profile.position && POSITION[profile.position],
-  ].filter(Boolean) as string[];
-  const stats = [
-    { label: "Pin", value: <PinValue pin={pin} /> },
-    { label: "Rata-rata", value: averages.at(-1)?.avg ?? "–" },
-    { label: "Sesi coaching", value: reports.length },
-    { label: "Event", value: events.length },
+  const played = wins + losses;
+  const chips: HeroChip[] = [
+    { key: "gender", label: profile.gender === "F" ? "Women" : "Men" },
+    ...(pin ? [{ key: "pin", label: pin.name, dot: pin.color }] : []),
+    ...[profile.region, profile.dominant_hand && HAND[profile.dominant_hand], profile.position && POSITION[profile.position]]
+      .filter((c): c is string => Boolean(c))
+      .map((c) => ({ key: c, label: c })),
+  ];
+  const stats: HeroStat[] = [
+    { label: "Poin", value: points },
+    { label: "Rank", value: rank ? `#${rank}` : "–" },
+    { label: "W–L", value: `${wins}–${losses}` },
+    { label: "Win rate", value: played ? `${Math.round((wins / played) * 100)}%` : "–" },
   ];
 
   return (
     <PublicShell>
       {banner}
-      {/* D.1 header */}
-      <section className="bg-indigo text-snow px-4 md:px-12 py-7 md:py-10">
-        <div className="max-w-276 mx-auto flex flex-col gap-4 md:gap-4.5">
-          <div className="flex items-center gap-4 md:gap-6">
-            <ProfileAvatar
-              name={displayName}
-              photoUrl={profilePhoto(profile, googleAvatar ?? null)}
-              className="w-18 h-18 md:w-24 md:h-24 text-2xl md:text-[34px] border-4 border-snow/20"
-            />
-            <div className="min-w-0 flex-1 flex flex-col gap-1.5">
-              <div className="text-caption tracking-[0.12em] font-bold text-volt">PROFIL SAYA</div>
-              <div className="flex items-center gap-3 min-w-0">
-                <h1 className="font-display font-bold text-[28px] md:text-5xl leading-none m-0 truncate">{displayName}</h1>
-              </div>
-            </div>
-            <Link href={`${basePath}/edit`} className={`${headerButton} hidden! md:inline-flex!`}>
+      {/* D.1 header: the v3 player hero */}
+      <PlayerHero
+        top={
+          <div className="flex flex-wrap items-center gap-2.5 text-caption text-[#B9B5D6]">
+            <span className="px-2.5 py-[3px] rounded-full bg-volt text-ink font-bold">Profil saya</span>
+            <span>Halaman ini cuma kelihatan lengkap buat kamu</span>
+          </div>
+        }
+        rank={rank}
+        rankHref={profile.player_id ? `/leaderboard/${profile.player_id}` : undefined}
+        name={displayName}
+        chips={chips}
+        stats={stats}
+        photo={{ src: profilePhoto(profile, googleAvatar ?? null), alt: `Foto ${displayName}` }}
+        footer={
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link href={`${basePath}/edit`} className={headerButton}>
               Edit profil
             </Link>
-          </div>
-          <div className="flex gap-2 flex-wrap">
-            {chips.map((c) => (
-              <span key={c} className="rounded-full px-3 py-1.5 text-caption font-bold bg-snow/12">{c}</span>
-            ))}
-          </div>
-          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 w-full max-w-180">
-              {stats.map((s) => (
-                <div key={s.label} className="bg-snow/8 rounded-tile px-3 py-2.5 md:px-3.5 md:py-3 min-w-0">
-                  <div className="text-2xs uppercase tracking-tag text-snow/70 truncate">{s.label}</div>
-                  <div className="font-display font-bold text-title mt-1">{s.value}</div>
-                </div>
-              ))}
-            </div>
-            <Link href={`${basePath}/edit`} className={`${headerButton} md:hidden`}>
-              Edit profil
-            </Link>
-            {/* bottom-right corner of the header */}
             <ActionForm
               action={signOutAction}
               successText={false}
               confirmText="Yakin mau keluar dari akun Basecamp Padel?"
               confirmLabel="Ya, keluar"
-              className="self-end flex-none"
+              className="flex-none"
             >
               <button type="submit" className={signOutButton}>
                 <SignOutLabel />
               </button>
             </ActionForm>
           </div>
-        </div>
-      </section>
+        }
+      />
 
-      <nav aria-label="Profil" className="bg-white border-b border-ink/8 px-4 md:px-12 sticky top-[calc(3.5rem+env(safe-area-inset-top))] md:top-[88px] z-20">
-        <div className="max-w-276 mx-auto flex overflow-x-auto">
+      <nav aria-label="Profil" className="bg-white border-b border-ink/8 px-6 md:px-10 sticky top-[calc(3.5rem+env(safe-area-inset-top))] md:top-[88px] z-20">
+        <div className="max-w-[1200px] mx-auto flex overflow-x-auto">
           {TABS.filter((t) => t.id !== "journey" || showJourney).map((t) => (
             <Link
               key={t.id}
@@ -241,8 +221,8 @@ export function ProfileView({
         </div>
       </nav>
 
-      <div className="px-4 md:px-12 py-6 md:py-8">
-        <div className="max-w-276 mx-auto flex flex-col gap-5 text-ink">
+      <div className="px-6 md:px-10 py-6 md:py-8">
+        <div className="max-w-[1200px] mx-auto flex flex-col gap-5 text-ink">
           {tersambung && profile.player_id && (
             <div role="status" className="rounded-xl bg-win/12 text-[#23794A] px-4 py-3 text-sm font-semibold">
               Akun kamu tersambung ke data pemain lama. Poin, riwayat, dan catatannya sudah muncul di sini.
@@ -255,6 +235,7 @@ export function ProfileView({
             </div>
           )}
 
+          {tab === "statistik" && showAi && <AiStatsCard stats={aiStats} />}
           {tab === "statistik" && (
             <StatsTab
               boards={boards}
@@ -263,6 +244,8 @@ export function ProfileView({
               latest={latest}
               nextSession={nextSession}
               basePath={basePath}
+              pin={showJourney ? pinProgress(level, boards, reports.length, missionsByLevel) : null}
+              aiDraft={showAi && aiStats !== null}
             />
           )}
           {tab === "catatan" && (

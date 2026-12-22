@@ -15,6 +15,8 @@ import {
 import { getQuotaCounts } from "@/lib/server/bps";
 import "./bps.css";
 import { MountainMark } from "@/components/Logo";
+import { Nav } from "@/components/Nav";
+import { AccountChipProvider } from "@/components/account/useAccountChip";
 import { RegisterDialog } from "@/components/bps/RegisterDialog";
 import { CountUp, Countdown, MobileCta, SectionNav } from "@/components/bps/Interactive";
 
@@ -145,7 +147,8 @@ function Hero() {
           <div className="px-4">
             <dt className="text-3xs font-bold uppercase tracking-tag text-snow/60">Biaya</dt>
             <dd className="font-display text-xl font-bold leading-tight sm:text-2xl">{rupiahShort(BPS.fee.perPerson)}</dd>
-            <dd className="text-2xs text-snow/60">/orang, + jersey</dd>
+            <dd className="text-2xs text-snow/60">/orang + jersey</dd>
+            <dd className="text-2xs font-semibold text-yellow">Member {rupiahShort(BPS.fee.memberPerPerson)}</dd>
           </div>
           <div className="px-4">
             <dt className="text-3xs font-bold uppercase tracking-tag text-snow/60">Kuota</dt>
@@ -180,9 +183,9 @@ function About() {
     { t: "Jersey nama + live YouTube", d: "Tiap pemain dapat jersey dengan nama sendiri. Match disiarkan langsung." },
   ];
   return (
-    <section id="tentang" className="scroll-mt-16 bg-snow px-5 py-14">
+    <section id="tentang" className="scroll-mt-[100px] md:scroll-mt-[133px] bg-snow px-5 py-14">
       <div className="mx-auto w-full max-w-5xl">
-        <Eyebrow>Apa itu BPS?</Eyebrow>
+        <Eyebrow>Apa itu Basecamp Padel Series?</Eyebrow>
         <H2>Series padel pertama untuk pemula di Purwokerto</H2>
         <p className="mt-3 max-w-2xl text-indigo/75">
           {BPS.name} adalah turnamen doubles berseri dari {BPS.organizer}, presented by {BPS.presentedBy.name}.
@@ -217,7 +220,7 @@ function Schedule({ counts }: { counts: BpsQuotaCounts }) {
     return { card, idx, main, st: editionState(main, counts) };
   });
   return (
-    <section id="jadwal" className="scroll-mt-16 bg-indigo px-5 py-14 text-snow">
+    <section id="jadwal" className="scroll-mt-[100px] md:scroll-mt-[133px] bg-indigo px-5 py-14 text-snow">
       <div className="mx-auto w-full max-w-5xl">
         <div className="text-xs font-bold uppercase tracking-[0.14em] text-yellow">Jadwal & hadiah</div>
         <H2 light>3 edisi, total hadiah {rupiahShort(totalPrizeMoney())}</H2>
@@ -349,7 +352,7 @@ function JerseyMock() {
 function Sponsors() {
   const sp = BPS.sponsor;
   return (
-    <section id="sponsor" className="relative scroll-mt-16 overflow-hidden px-5 py-16 text-snow" style={{ background: "radial-gradient(ellipse at top right, rgba(255,90,60,0.25), transparent 55%), radial-gradient(ellipse at bottom left, rgba(255,212,59,0.12), transparent 50%), #120E3A" }}>
+    <section id="sponsor" className="relative scroll-mt-[100px] md:scroll-mt-[133px] overflow-hidden px-5 py-16 text-snow" style={{ background: "radial-gradient(ellipse at top right, rgba(255,90,60,0.25), transparent 55%), radial-gradient(ellipse at bottom left, rgba(255,212,59,0.12), transparent 50%), #120E3A" }}>
       <div className="mx-auto grid w-full max-w-5xl items-center gap-8 lg:grid-cols-[1fr_1.15fr]">
         <div>
           <div className="text-xs font-bold uppercase tracking-[0.14em] text-yellow">{sp.title}</div>
@@ -436,7 +439,7 @@ function Sponsors() {
 
 function Info() {
   return (
-    <section id="info" className="scroll-mt-16 bg-snow px-5 py-14">
+    <section id="info" className="scroll-mt-[100px] md:scroll-mt-[133px] bg-snow px-5 py-14">
       <div className="mx-auto w-full max-w-2xl">
         <Eyebrow>Info penting</Eyebrow>
         <H2>Peraturan & FAQ</H2>
@@ -489,16 +492,16 @@ export default async function BpsPage() {
   }
   return (
     <div className="bg-snow font-sans text-indigo">
-      <div className="sticky top-0 z-30 border-b border-white/10 bg-indigo/95 text-snow backdrop-blur">
-        <div className="mx-auto flex w-full max-w-5xl items-center gap-3 px-4 py-2.5">
-          <a href="#" className="flex flex-none items-center gap-2" aria-label={BPS.name}>
-            <MountainMark size={28} />
-            <span className="font-display text-sm font-bold leading-none">BPS<span className="text-yellow">27</span></span>
-          </a>
+      {/* Same top nav as the rest of the site; this page's own sections become a tab strip under it. */}
+      <AccountChipProvider>
+        <Nav />
+      </AccountChipProvider>
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 border-b border-white/10 bg-indigo/95 text-snow backdrop-blur md:top-[88px]">
+        <div className="mx-auto flex w-full max-w-5xl items-center gap-3 px-2 md:px-4">
           <div className="min-w-0 flex-1">
             <SectionNav links={NAV} />
           </div>
-          <a href="#daftar" className="hidden flex-none rounded-full bg-coral px-4 py-2 text-sm font-bold text-white md:block">Daftar</a>
+          <a href="#daftar" className="hidden flex-none rounded-full bg-coral px-4 py-1.5 text-sm font-bold text-white md:block">Daftar sekarang</a>
         </div>
       </div>
       <Hero />

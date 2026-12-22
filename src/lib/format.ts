@@ -30,6 +30,12 @@ export function formatDayDateWib(timestamp: string | Date | null | undefined): s
   return parseDateParts(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(date)).dateFormatted;
 }
 
+/** "2026-11-22" → "22 Nov"; "" when it isn't a date. */
+export function formatDayMonth(isoDate: string): string {
+  const [, m, d] = isoDate.slice(0, 10).split("-").map(Number);
+  return m && d ? `${d} ${MONTHS[m - 1]}` : "";
+}
+
 export function parseDateParts(isoDate: string) {
   const [y, m, d] = isoDate.split("-").map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));

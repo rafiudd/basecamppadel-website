@@ -74,6 +74,7 @@ export function RegisterDialog({ counts }: { counts: BpsQuotaCounts }) {
       <div className="px-5 pb-10 pt-4">
         <ul className="flex flex-wrap gap-2 text-sm">
           <li className="rounded-full bg-indigo px-3 py-1.5 font-semibold text-snow">{rupiah(BPS.fee.perPerson * 2)}/pasangan per edisi</li>
+          <li className="rounded-full bg-win px-3 py-1.5 font-semibold text-white">Member {rupiah(BPS.fee.memberPerPerson * 2)}</li>
           <li className="rounded-full bg-white px-3 py-1.5 font-semibold">Jersey + nama termasuk</li>
           <li>
             <a href={j.sizeChart.src} target="_blank" rel="noopener" className="inline-block rounded-full border border-[#D9441F]/40 px-3 py-1.5 font-semibold text-[#D9441F]">

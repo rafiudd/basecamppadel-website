@@ -14,6 +14,8 @@ export type BpsPlayerInput = {
   level: string;
   experience: "yes" | "no" | "";
   experienceDetail: string;
+  /** Claims the member price (played 3x+ at Basecamp); the committee checks it when verifying. */
+  member: boolean;
 };
 
 export type BpsRegistrationInput = {
@@ -50,6 +52,14 @@ export function editionState(e: BpsEdition, counts: BpsQuotaCounts, category?: B
   return "open";
 }
 
+/** The edition taking sign-ups right now (first by date), if any. Drives the site-wide BPS promos. */
+export const openEdition = (counts: BpsQuotaCounts = {}, now: Date = new Date()) =>
+  BPS.editions.find((e) => e.series && editionState(e, counts, undefined, now) === "open");
+
+/** The series is still running: an edition isn't closed and its date is today, later, or not set yet. */
+export const bpsSeasonActive = (now: Date = new Date()) =>
+  BPS.editions.some((e) => e.status !== "closed" && (!e.date || e.date >= todayWib(now)));
+
 export const EDITION_STATE_LABEL: Record<BpsEditionState, string> = {
   open: "Pendaftaran dibuka",
   soon: "Segera hadir",
@@ -58,8 +68,12 @@ export const EDITION_STATE_LABEL: Record<BpsEditionState, string> = {
 };
 
 /** Per pair, for every edition picked. */
-export const pairFee = () => BPS.fee.perPerson * 2;
-export const totalFee = (editionCount: number) => pairFee() * editionCount;
+/** Fee for one player per edition: member price for Basecamp members (played 3x+), else the normal price. */
+export const personFee = (member = false) => (member ? BPS.fee.memberPerPerson : BPS.fee.perPerson);
+/** One pair, one edition. `members` = which of the two players claim the member price. */
+export const pairFee = (members: readonly boolean[] = [false, false]) => personFee(members[0]) + personFee(members[1]);
+export const totalFee = (editionCount: number, members: readonly boolean[] = [false, false]) => pairFee(members) * editionCount;
+export const memberDiscount = () => BPS.fee.perPerson - BPS.fee.memberPerPerson;
 
 export function totalPrizeMoney(): number {
   const cats = BPS.categories.length;
@@ -183,9 +197,9 @@ export function whatsappConfirmUrl(r: { code: string; teamName: string; players:
     `Pemain: ${r.players.map((p) => p.fullName.trim()).join(" & ")}`,
     `Kategori: ${categoryLabel(r.category)}`,
     `Edisi: ${editionsLabel(r.editions)}`,
-    `Total transfer: ${rupiah(r.amount)}`,
+    `Biaya: ${rupiah(r.amount)}`,
     ``,
-    `Mohon dicek bukti transfernya ya. Terima kasih!`,
+    `Mohon dicek ya, saya transfer setelah disetujui. Terima kasih!`,
   ];
   return `https://wa.me/${BPS.contact.whatsapp}?text=${encodeURIComponent(lines.join("\n"))}`;
 }

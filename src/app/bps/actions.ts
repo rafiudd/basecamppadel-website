@@ -20,8 +20,6 @@ export type BpsSubmitState =
   | { ok: false; errors: BpsErrors; message: string }
   | { ok: true; code: string; teamName: string; players: { fullName: string }[]; category: BpsCategoryKey; editions: BpsEditionKey[]; amount: number };
 
-const PROOF_TYPES = ["image/jpeg", "image/png", "image/webp"];
-
 const s = (fd: FormData, k: string, max = 300) => String(fd.get(k) ?? "").slice(0, max);
 
 function readPlayer(fd: FormData, i: number): BpsPlayerInput {
@@ -37,15 +35,8 @@ function readPlayer(fd: FormData, i: number): BpsPlayerInput {
     level: s(fd, k("level"), 30),
     experience: exp === "yes" || exp === "no" ? exp : "",
     experienceDetail: s(fd, k("experienceDetail"), 400).trim(),
+    member: fd.get(k("member")) === "on",
   };
-}
-
-/** JPEG / PNG / WebP by their first bytes, so a renamed file can't pass as an image. */
-function sniffImage(b: Uint8Array): string | null {
-  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
-  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
-  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "image/webp";
-  return null;
 }
 
 const fail = (message: string, errors: BpsErrors = {}): BpsSubmitState => ({ ok: false, errors, message });
@@ -74,16 +65,7 @@ export async function submitBpsRegistration(_prev: BpsSubmitState | null, fd: Fo
   }
   const errors = validateRegistration(input, counts);
 
-  const proof = fd.get("proof");
-  if (!(proof instanceof File) || proof.size === 0) errors.proof = "Upload bukti transfer.";
-  else if (!PROOF_TYPES.includes(proof.type)) errors.proof = "Bukti transfer harus foto (JPG, PNG atau WebP).";
-  else if (proof.size > BPS.registration.proofMaxBytes) errors.proof = "Foto terlalu besar. Coba pilih ulang fotonya.";
-
   if (Object.keys(errors).length) return fail("Ada isian yang perlu dicek lagi.", errors);
-
-  const bytes = new Uint8Array(await (proof as File).arrayBuffer());
-  const type = sniffImage(bytes);
-  if (!type) return fail("Ada isian yang perlu dicek lagi.", { proof: "File bukti transfer bukan gambar yang valid." });
 
   const category = input.category as BpsCategoryKey;
   const players = input.players.map((p) => ({ ...p, whatsapp: normalizeWhatsapp(p.whatsapp), instagram: normalizeInstagram(p.instagram) }));
@@ -99,7 +81,7 @@ export async function submitBpsRegistration(_prev: BpsSubmitState | null, fd: Fo
   let code = registrationCode();
   for (let i = 0; i < 5 && (await codeExists(code)); i++) code = registrationCode();
 
-  const amount = totalFee(input.editions.length);
+  const amount = totalFee(input.editions.length, players.map((p) => p.member));
   try {
     await insertRegistration(
       {
@@ -117,10 +99,10 @@ export async function submitBpsRegistration(_prev: BpsSubmitState | null, fd: Fo
           level: p.level,
           tournament_experience: p.experience === "yes",
           tournament_detail: p.experience === "yes" ? p.experienceDetail : "",
+          member: p.member,
         })),
         amount,
       },
-      { type, bytes },
     );
   } catch {
     return fail("Pendaftaran gagal disimpan. Coba lagi, atau hubungi panitia via WhatsApp.");

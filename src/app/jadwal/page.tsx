@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { PublicShell } from "@/components/PublicShell";
 import { getEvents } from "@/lib/events";
 import { JadwalClient } from "@/components/jadwal/JadwalClient";
@@ -27,6 +28,9 @@ export default async function JadwalPage() {
           <p className="font-sans text-base text-snow/75 leading-relaxed m-0 max-w-[560px]">
             Pilih event, cek detailnya, lalu daftar lewat WhatsApp. Terbuka buat semua level.
           </p>
+          <Link href="/agenda" className="self-start mt-1 text-sm font-semibold text-volt no-underline hover:underline">
+            Lihat semua jadwal, termasuk liga &amp; kelas →
+          </Link>
         </div>
       </section>
 
